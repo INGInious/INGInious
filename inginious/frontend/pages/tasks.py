@@ -97,7 +97,7 @@ class TaskPage(INGIniousAuthPage):
             if not username:  # anonymous preview: get_submission would skip the ownership check
                 raise Forbidden()
             submission = self.submission_manager.get_submission(userinput["submissionid"], as_username=username if not is_staff else None)
-            if submission is None:
+            if submission is None or submission.courseid != courseid or submission.taskid != taskid:
                 raise current_app.notfound(message=_("Submission doesn't exist."))
             sinput = self.submission_manager.get_input_from_submission(submission, True)
             if userinput["questionid"] not in sinput:
@@ -258,7 +258,7 @@ class TaskPage(INGIniousAuthPage):
 
         elif "@action" in userinput and userinput["@action"] == "check" and "submissionid" in userinput:
             result = self.submission_manager.get_submission(userinput['submissionid'], as_username=username if not is_staff else None)
-            if result is None:
+            if result is None or result.courseid != courseid or result.taskid != taskid:
                 return Response(content_type='application/json', response=json.dumps({
                     'status': "error",  "title": _("Error"), "text": _("Internal error")
                 }))
@@ -287,9 +287,9 @@ class TaskPage(INGIniousAuthPage):
 
         elif "@action" in userinput and userinput["@action"] == "load_submission_input" and "submissionid" in userinput:
             submission = self.submission_manager.get_submission(userinput["submissionid"], as_username=username if not is_staff else None)
-            submission = self.submission_manager.get_feedback_from_submission(submission, show_everything=is_staff)
-            if not submission:
+            if submission is None or submission.courseid != courseid or submission.taskid != taskid:
                 raise NotFound(description=_("Submission doesn't exist."))
+            submission = self.submission_manager.get_feedback_from_submission(submission, show_everything=is_staff)
 
             return Response(content_type='application/json', response=self.submission_to_json(
                 task, submission, is_admin, True, tags=course.get_tags()
