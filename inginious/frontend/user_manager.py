@@ -8,7 +8,9 @@ import os
 import re
 import logging
 import hashlib
+import secrets
 import flask
+from docutils import languages
 
 from flask import session, request
 from typing import Dict, Optional
@@ -383,33 +385,42 @@ class UserManager:
             for elem in user_courses: self.course_unregister_user(elem.id, username)
         return True
 
-    def create_user(self, values):
+    def create_user(self, values, activate=True):
         """
         Create a new user
         :param values: Dictionary of fields
+        :param activate: If True, the user will be created as activated. If False, a activation hash will be generated
+        and stored in the user document.
         :return: An error message if something went wrong else None
         """
         username = values.get("username")
         realname = values.get("realname")
-        email = values.get("email")
+        email = self.sanitize_email(values.get("email"))
         password = values.get("password")
         if not self.validate_username(username):
-            return _("Invalid username format.")
+            raise Exception(_("Invalid username format."))
         if not isinstance(realname, str) or not realname:
-            return _("Complete name is required.")
-        if not isinstance(email, str) or self.sanitize_email(email) is None:
-            return _("Invalid email format.")
+            raise Exception(_("Complete name is required."))
+        if email is None:
+            raise Exception(_("Invalid email format."))
         if not isinstance(password, str) or len(password) < self.MIN_PASSWORD_LENGTH:
-            return _("Password too short.")
+            raise Exception(_("Password too short."))
 
         query = Q(username=username) | Q(email=email)
-        if User.objects(query).first() is not None:
-            return _("User could not be created.")
+        existing_user = User.objects(query).first()
+        if existing_user is not None:
+            if existing_user["username"] == username:
+                raise Exception(_("This username is already taken !"))
+            else:
+                raise Exception(_("This email address is already in use !"))
 
-        User(username=username, realname=realname, email=email,
-             password=self.hash_password(password)).save()
+        user = User(username=username, realname=realname, email=email,
+             password=self.hash_password(password), language=values.get("language", "en"),
+             activate=None if activate else self.hash_password_sha512(str(secrets.randbits(256))),
+             tos_accepted=values.get("tos_accepted", False)
+             ).save()
 
-        return None
+        return user
 
     ##############################################
     #      User task/course info management      #
