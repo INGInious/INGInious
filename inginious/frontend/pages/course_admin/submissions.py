@@ -27,7 +27,7 @@ class CourseSubmissionsPage(INGIniousSubmissionsAdminPage):
 
         if "replay_submission" in user_input:
             # Replay a unique submission
-            submission = Submission.objects(id=user_input["replay_submission"]).first()
+            submission = Submission.objects(id=user_input["replay_submission"], courseid=course.get_id()).first()
             if submission is None:
                 raise NotFound(description=_("This submission doesn't exist."))
 
