@@ -158,8 +158,10 @@ class INGIniousFilesystemProvider(DAVProvider):
 
         return path_parts
 
-    def _loc_to_file_path(self, path, environ=None):
+    def _loc_to_file_path(self, path, environ):
         course_id = self._get_course_id(path)
+        if course_id != environ["wsgidav.auth.realm"]:
+            raise DAVError(HTTP_FORBIDDEN, "Cross-course access is not allowed")
         try:
             course = Course.get(course_id)
         except:
@@ -185,7 +187,7 @@ class INGIniousFilesystemProvider(DAVProvider):
         See DAVProvider.getResourceInst()
         """
         self._count_get_resource_inst += 1
-        fp = self._loc_to_file_path(path)
+        fp = self._loc_to_file_path(path, environ)
         if not os.path.exists(fp):
             return None
 
