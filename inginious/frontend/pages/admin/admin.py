@@ -58,11 +58,14 @@ class AdministrationUserActionPage(INGIniousAdministratorPage):
             realname = request.form.get("realname")
             email = request.form.get("email")
             password = request.form.get("password")
-            feedback = self.user_manager.create_user({
-                "username": username,
-                "realname": realname,
-                "email": email,
-                "password": password})
+            try:
+                self.user_manager.create_user({
+                    "username": username,
+                    "realname": realname,
+                    "email": email,
+                    "password": password})
+            except Exception as e:
+                feedback = str(e)
         else:
             feedback = _("Unknown action.")
         if feedback:
