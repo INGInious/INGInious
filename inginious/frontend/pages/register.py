@@ -19,6 +19,7 @@ from inginious.frontend.pages.utils import INGIniousPage
 from inginious.frontend.flask.mail import mail
 from inginious.frontend.user_manager import UserManager
 from inginious.frontend.models import User
+from inginious.common.exceptions import UserDataValidationException
 
 
 class RegistrationPage(INGIniousPage):
@@ -73,9 +74,13 @@ class RegistrationPage(INGIniousPage):
             try:
                 data["language"] = session.language
                 user = self.user_manager.create_user(data, activate=False)
-            except Exception as e:
+            except UserDataValidationException as e:
                 error = True
                 msg = str(e)
+            except Exception as e:
+                error = True
+                msg = _("An error occurred while creating your account. Please contact the administrator.")
+                self._logger.warning("Error while creating user {} : {}".format(data.get("username"), str(e)))
 
         if not error:
             # sending mail to user for activation
