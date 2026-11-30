@@ -9,6 +9,7 @@ from flask import request, jsonify, render_template
 
 from inginious.frontend.models import User
 from inginious.frontend.pages.utils import INGIniousAdministratorPage
+from inginious.common.exceptions import UserDataValidationException
 
 
 class AdministrationUsersPage(INGIniousAdministratorPage):
@@ -64,8 +65,12 @@ class AdministrationUserActionPage(INGIniousAdministratorPage):
                     "realname": realname,
                     "email": email,
                     "password": password})
-            except Exception as e:
+
+            except UserDataValidationException as e:
                 feedback = str(e)
+            except Exception as e:
+                feedback = _("An error occurred while creating the user. Please contact the administrator.")
+                self.logger.warning("Error while creating user {} : {}".format((username), str(e)))
         else:
             feedback = _("Unknown action.")
         if feedback:

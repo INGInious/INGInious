@@ -26,6 +26,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from inginious.frontend.models import User, Group, Audience, CourseClass, UserTask, Submission
+from inginious.common.exceptions import UserDataValidationException
 
 class AuthInvalidInputException(Exception):
     pass
@@ -410,21 +411,21 @@ class UserManager:
         email = self.sanitize_email(email_value if isinstance(email_value, str) else "")
         password = values.get("password")
         if not isinstance(username, str) or not self.validate_username(username):
-            raise Exception(_("Invalid username format."))
+            raise UserDataValidationException(_("Invalid username format."))
         if not isinstance(realname, str) or not realname:
-            raise Exception(_("Complete name is required."))
+            raise UserDataValidationException(_("Complete name is required."))
         if email is None:
-            raise Exception(_("Invalid email format."))
+            raise UserDataValidationException(_("Invalid email format."))
         if not isinstance(password, str) or len(password) < self.MIN_PASSWORD_LENGTH:
-            raise Exception(_("Password too short."))
+            raise UserDataValidationException(_("Password too short."))
 
         query = Q(username=username) | Q(email=email)
         existing_user = User.objects(query).first()
         if existing_user is not None:
             if existing_user["username"] == username:
-                raise Exception(_("This username is already taken !"))
+                raise UserDataValidationException(_("This username is already taken !"))
             else:
-                raise Exception(_("This email address is already in use !"))
+                raise UserDataValidationException(_("This email address is already in use !"))
 
         user = User(username=username, realname=realname, email=email,
              password=self.hash_password(password), language=values.get("language", "en"),
