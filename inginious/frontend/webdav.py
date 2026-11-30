@@ -153,8 +153,8 @@ class INGIniousFilesystemProvider(DAVProvider):
     def _get_path_parts(self, path):
         path_parts = path.strip("/").split("/")
 
-        if len(path_parts) < 1:
-            raise RuntimeError("Security exception: tried to access root")
+        if any(part in ("", ".", "..") for part in path_parts):
+            raise DAVError(HTTP_FORBIDDEN, "Invalid path: {}".format(path))
 
         return path_parts
 
@@ -169,7 +169,7 @@ class INGIniousFilesystemProvider(DAVProvider):
         path_to_course = os.path.abspath(path_to_course_fs.prefix)
 
         file_path = os.path.abspath(os.path.join(path_to_course, *self._get_inner_path(path)))
-        if not file_path.startswith(path_to_course):
+        if os.path.commonpath([file_path, path_to_course]) != path_to_course:
             raise RuntimeError("Security exception: tried to access file outside course root: {}".format(file_path))
 
         # Convert to unicode
