@@ -159,7 +159,7 @@ class WebAppSubmissionManager:
 
         # Replaying in place would recompute student grades with the null dispenser settings
         if not copy and isinstance(task_dispenser, NullTaskDispenser):
-            raise Forbidden(description=_("The task dispenser of this course could not be loaded."))
+            raise Exception(_("Submissions cannot be replayed while the task dispenser of this course cannot be loaded."))
 
         inputdata = submission.get_input()
         username = session.username
