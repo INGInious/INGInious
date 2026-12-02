@@ -43,7 +43,6 @@ class DockerRunningJob:
     hard_time_limit: int
     sockets_path: str
     student_path: str
-    systemfiles_path: str
     course_common_student_path: str
     run_cmd: str
     assigned_external_ports: List[int]
@@ -376,7 +375,6 @@ class DockerAgent(Agent):
 
         sockets_path = path_join(container_path, 'sockets')  # tmp_dir/id/socket/
         student_path = path_join(task_path, 'student')  # tmp_dir/id/task/student/
-        systemfiles_path = path_join(task_path, 'systemfiles')  # tmp_dir/id/task/systemfiles/
 
         course_common_path = path_join(course_path, 'common')
         course_common_student_path = path_join(course_path, 'common', 'student')
@@ -442,7 +440,6 @@ class DockerAgent(Agent):
             hard_time_limit=hard_time_limit,
             sockets_path=sockets_path,
             student_path=student_path,
-            systemfiles_path=systemfiles_path,
             course_common_student_path=course_common_student_path,
             run_cmd=run_cmd,
             assigned_external_ports=list(ports.values()),
@@ -524,7 +521,6 @@ class DockerAgent(Agent):
                                                                            memory_limit, parent_info.student_path,
                                                                            parent_info.sockets_path,
                                                                            socket_id,
-                                                                           parent_info.systemfiles_path,
                                                                            parent_info.course_common_student_path,
                                                                            self.__get_fd_limit(),
                                                                            parent_info.container_id if share_network else None,

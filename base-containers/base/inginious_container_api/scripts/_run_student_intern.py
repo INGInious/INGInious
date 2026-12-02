@@ -29,15 +29,6 @@ def main():
         logger.info("Running as root is not supported yet.")
         sys.exit(251)
 
-    # Add some elements to /etc/hosts and /etc/resolv.conf if needed
-    system_files = {"hosts": ("/etc/hosts", True), "resolv.conf": ("/etc/resolv.conf", False)}
-    for name, (spath, append) in system_files.items():
-        if os.path.exists(os.path.join('/task/systemfiles/', name)):
-            try:
-                open(spath, 'ab' if append else 'wb').write(b'\n' + open(os.path.join('/task/systemfiles/', name), 'rb').read())
-            except IOError:
-                sys.exit(254)
-
     logger.info("student container started and received initial command")
 
     # Start the process
