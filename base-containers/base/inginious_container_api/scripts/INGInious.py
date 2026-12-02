@@ -341,23 +341,6 @@ class INGIniousMainRunner:
                 )
                 ok_to_start = False
 
-        # Add some elements to /etc/hosts and /etc/resolv.conf if needed
-        system_files = {"hosts": ("/etc/hosts", True), "resolv.conf": ("/etc/resolv.conf", False)}
-        for name, (spath, append) in system_files.items():
-            if os.path.exists(os.path.join('/task/systemfiles/', name)):
-                try:
-                    open(spath, 'ab' if append else 'wb').write(
-                        b'\n' + open(os.path.join('/task/systemfiles/', name), 'rb').read())
-                except IOError:
-                    inginious_container_api.feedback.set_global_result('crash')
-                    inginious_container_api.feedback.set_global_feedback(
-                        "Cannot read/use %s" % os.path.join('/task/systemfiles/', name))
-                    ok_to_start = False
-        os.chown('/etc/hosts', 0, 4242)
-        os.chown('/etc/resolv.conf', 0, 4242)
-        os.chmod('/etc/hosts', 0o664)
-        os.chmod('/etc/resolv.conf', 0o664)
-
         # Ensure the worker can read the main socket
         try:
             os.chown('/sockets/main.sock', 4242, 4242)
