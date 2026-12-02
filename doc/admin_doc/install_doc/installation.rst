@@ -53,12 +53,20 @@ RHEL/Rocky/Alma Linux 8+
 
 #. Check the cgroups version the container runtime is running on:
    ::
+
       # docker info | grep "Cgroup"
+
    If the cgroups version is ``2`` and cgroups driver is ``systemd``, apply the following systemd rule:
    ::
+
       # cat /etc/systemd/system/docker-.scope.d/99-inginious.conf
       [Scope]
       OOMPolicy=kill
+
+   This rule requires systemd 253+ (``systemctl --version``). On older versions (e.g. EL9), switch back to cgroups v1:
+   ::
+
+      # grubby --update-kernel=ALL --args="systemd.unified_cgroup_hierarchy=0" && reboot
 
 Ubuntu 24.04+
 `````````````
