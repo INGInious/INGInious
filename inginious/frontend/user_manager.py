@@ -8,7 +8,9 @@ import os
 import re
 import logging
 import hashlib
+import secrets
 import flask
+from docutils import languages
 
 from flask import session, request
 from typing import Dict, Optional
@@ -23,6 +25,7 @@ from argon2.exceptions import VerifyMismatchError
 from mongoengine import Q
 
 from inginious.frontend.models import User, Group, Audience, CourseClass, UserTask, Submission
+from inginious.common.exceptions import UserDataValidationException
 
 class AuthInvalidInputException(Exception):
     pass
@@ -81,6 +84,11 @@ class UserManager:
         self._auth_methods = OrderedDict()
         self._logger = logging.getLogger("inginious.webapp.users")
 
+        self.MIN_USERNAME_LENGTH = 4
+        self.MIN_PASSWORD_LENGTH = 6
+        self.USERNAME_REGEX = r"^[\-_\|~0-9A-Za-z]+$"
+
+
     @classmethod
     def sanitize_email(cls, email: str) -> str:
         """
@@ -96,6 +104,17 @@ class UserManager:
 
         email = email.split('@')
         return "%s@%s" % (email[0], email[1].lower())
+
+    def validate_username(self, username: str) -> bool:
+        """
+        Validate a username.
+        :param username: The username to validate
+        :return: True if the username is valid, False else
+        """
+        return (
+                len(username) >= self.MIN_USERNAME_LENGTH
+                and re.fullmatch(self.USERNAME_REGEX, username) is not None
+        )
 
     ##############################################
     #      User searching and authentication     #
@@ -367,20 +386,42 @@ class UserManager:
             for elem in user_courses: self.course_unregister_user(elem.id, username)
         return True
 
-    def create_user(self, values):
+    def create_user(self, values, activate=True):
         """
         Create a new user
         :param values: Dictionary of fields
+        :param activate: If True, the user will be created as activated. If False, a activation hash will be generated
+        and stored in the user document.
         :return: An error message if something went wrong else None
         """
-        query = Q(username=values["username"]) | Q(email=values["email"])
-        if User.objects(query).first() is not None:
-            return _("User could not be created.")
+        username = values.get("username")
+        realname = values.get("realname")
+        email = self.sanitize_email(values.get("email"))
+        password = values.get("password")
+        if not self.validate_username(username):
+            raise UserDataValidationException(_("Invalid username format."))
+        if not isinstance(realname, str) or not realname:
+            raise UserDataValidationException(_("Complete name is required."))
+        if email is None:
+            raise UserDataValidationException(_("Invalid email format."))
+        if not isinstance(password, str) or len(password) < self.MIN_PASSWORD_LENGTH:
+            raise UserDataValidationException(_("Password too short."))
 
-        User(username=values["username"], realname=values["realname"], email=values["email"],
-             password=self.hash_password(values["password"])).save()
+        query = Q(username=username) | Q(email=email)
+        existing_user = User.objects(query).first()
+        if existing_user is not None:
+            if existing_user["username"] == username:
+                raise UserDataValidationException(_("This username is already taken !"))
+            else:
+                raise UserDataValidationException(_("This email address is already in use !"))
 
-        return None
+        user = User(username=username, realname=realname, email=email,
+             password=self.hash_password(password), language=values.get("language", "en"),
+             activate=None if activate else self.hash_password_sha512(str(secrets.randbits(256))),
+             tos_accepted=values.get("tos_accepted", False)
+             ).save()
+
+        return user
 
     ##############################################
     #      User task/course info management      #
