@@ -26,7 +26,7 @@ class ProfilePage(INGIniousAuthPage):
 
         # Check if updating username.
         if not userdata["username"] and "username" in data:
-            if re.match(r"^[-_|~0-9A-Z]{4,}$", data["username"], re.IGNORECASE) is None:
+            if not self.user_manager.validate_username(data["username"]):
                 error = True
                 msg = _("Invalid username format.")
                 return result, msg, error
@@ -46,7 +46,7 @@ class ProfilePage(INGIniousAuthPage):
         profile_data_to_be_updated = {}
 
         # Check if updating the password.
-        if current_app.config.get("ALLOW_REGISTRATION") and len(data["passwd"]) in range(1, 6):
+        if current_app.config.get("ALLOW_REGISTRATION") and len(data["passwd"]) in range(1, self.user_manager.MIN_PASSWORD_LENGTH):
             error = True
             msg = _("Password too short.")
             return result, msg, error
@@ -54,7 +54,7 @@ class ProfilePage(INGIniousAuthPage):
             error = True
             msg = _("Passwords don't match !")
             return result, msg, error
-        elif current_app.config.get("ALLOW_REGISTRATION") and len(data["passwd"]) >= 6:
+        elif current_app.config.get("ALLOW_REGISTRATION") and len(data["passwd"]) >= self.user_manager.MIN_PASSWORD_LENGTH:
 
             if "password" in userdata:
                 user = self.user_manager.auth_user(session.username, data["oldpasswd"], False)
