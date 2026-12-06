@@ -43,7 +43,7 @@ class CourseEditAudience(INGIniousAdminPage):
             return student_list, tutor_list, users_info
 
     def display_page(self, course, audienceid, msg='', error=False):
-        audience = Audience.objects(id=audienceid).first()
+        audience = Audience.objects(id=audienceid, courseid=course.get_id()).first()
         if not audience:
             raise NotFound(description=_("This audience doesn't exist."))
 
@@ -72,7 +72,7 @@ class CourseEditAudience(INGIniousAdminPage):
 
             for classid in data["delete"]:
                 # Get the audience
-                audience = Audience.objects(id=classid).first()
+                audience = Audience.objects(id=classid, courseid=course.get_id()).first()
 
                 if audience is None:
                     msg = _("Audience with id {} not found.").format(classid)
@@ -96,7 +96,7 @@ class CourseEditAudience(INGIniousAdminPage):
                 elif username not in student_list:
                     self.user_manager.course_register_user(course, username, force=True)
 
-            Audience.objects(id=audiences_dict[0]["_id"]).update(
+            Audience.objects(id=audiences_dict[0]["_id"], courseid=course.get_id()).update(
                 students=audiences_dict[0]["students"],
                 tutors=audiences_dict[0]["tutors"],
                 description=str(audiences_dict[0]["description"])
