@@ -21,15 +21,12 @@ class CourseDangerZonePage(INGIniousAdminPage):
     _logger = logging.getLogger("inginious.webapp.danger_zone")
 
     def wipe_course(self, courseid):
-        for submission in Submission.objects(courseid=courseid):
-            submission.input.delete()
-            submission.archive.delete()
-
         CourseClass.objects(id=courseid).update(students=[])
         Audience.objects(courseid=courseid).delete()
         Group.objects(courseid=courseid).delete()
         UserTask.objects(courseid=courseid).delete()
-        Submission.objects(courseid=courseid).delete()
+        for submission in Submission.objects(courseid=courseid):
+            submission.delete()  # also deletes the GridFS input and archive
 
         self._logger.info("Course %s wiped.", courseid)
 

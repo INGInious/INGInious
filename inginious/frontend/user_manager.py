@@ -373,7 +373,8 @@ class UserManager:
         if not result:
             return False
         else:
-            Submission.objects(username=username).delete()
+            for submission in Submission.objects(username=username):
+                submission.delete()  # also deletes the GridFS input and archive
             UserTask.objects(username=username).delete()
             user_courses = CourseClass.objects(students=username)
             for elem in user_courses: self.course_unregister_user(elem.id, username)

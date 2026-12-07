@@ -519,7 +519,8 @@ class WebAppSubmissionManager:
                 to_keep.add(val.id)
 
         to_delete = {val.id for val in tasks}.difference(to_keep)
-        Submission.objects(id__in=to_delete).delete()
+        for submission in Submission.objects(id__in=to_delete):
+            submission.delete()  # also deletes the GridFS input and archive
 
         return list(map(str, to_delete))
 

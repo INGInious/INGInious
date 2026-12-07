@@ -104,12 +104,9 @@ class CourseTaskListPage(INGIniousAdminPage):
 
     def wipe_task(self, courseid, taskid):
         """ Wipe the data associated to the taskid from DB"""
-        for submission in Submission.objects(courseid=courseid, taskid=taskid):
-            submission.archive.delete()
-            submission.input.delete()
-
         UserTask.objects(courseid=courseid, taskid=taskid).delete()
-        Submission.objects(courseid=courseid, taskid=taskid).delete()
+        for submission in Submission.objects(courseid=courseid, taskid=taskid):
+            submission.delete()  # also deletes the GridFS input and archive
 
         logging.getLogger("inginious.webapp.task_edit").info("Task %s/%s wiped.", courseid, taskid)
 
