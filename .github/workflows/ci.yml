@@ -38,7 +38,7 @@ jobs:
 
       - name: Generate admin passwords
         run: |
-          sed -i -E "s|replace_me|'$(echo -n $(openssl rand -hex 16) | argon2 $(openssl rand -hex 8) -id -t 3 -m 16 -l 64 -e)'|g" .env
+          sed -i -E "s|<replace_me>|$(echo -n $(openssl rand -hex 16) | argon2 $(openssl rand -hex 8) -id -t 3 -m 16 -l 64 -e)|g" .env
 
       - name: Test deployment
         id: deploy
@@ -82,7 +82,7 @@ jobs:
 
       - name: Generate admin passwords
         run: |
-          sed -i -E "s|replace_me|'$(echo -n $(openssl rand -hex 16) | argon2 $(openssl rand -hex 8) -id -t 3 -m 16 -l 64 -e)'|g" .env
+          sed -i -E "s|<replace_me>|$(echo -n $(openssl rand -hex 16) | argon2 $(openssl rand -hex 8) -id -t 3 -m 16 -l 64 -e)|g" .env
 
       - name: Test deployment
         id: deploy
