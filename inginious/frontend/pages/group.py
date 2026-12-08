@@ -43,6 +43,7 @@ class GroupPage(INGIniousAuthPage):
                 # Add student in the audience and unique group if group is not full
                 new_group = Group.objects(
                     id=data["register_group"],
+                    courseid=course.get_id(),
                     __raw__={ "$expr": {
                         "$lt": [
                             { "$size": { "$ifNull": ["$students", []] } },

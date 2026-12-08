@@ -282,8 +282,7 @@ class CourseStudentListPage(INGIniousAdminPage):
                     new_group['_id'] = new_group['_id'] if '_id' in new_group else 'None'
 
                     # Update the group
-                    group, errors = self.update_group(course, new_group['_id'], new_group, audience_students)
-                    errored_students += errors
+                    errored_students += self.update_group(course, new_group['_id'], new_group, audience_students)
 
                 if len(errored_students) > 0:
                     msg["groups"] = _("Changes couldn't be applied for following students :") + "<ul>"
@@ -313,6 +312,8 @@ class CourseStudentListPage(INGIniousAdminPage):
 
             # Insert the new group and retrieve its id
             groupid = Group(**new_data).save().id
+        elif not Group.objects(id=groupid, courseid=course.get_id()):
+            return new_data["students"]
 
         # Convert audience ids to ObjectId
         new_data["audiences"] = [ObjectId(s) for s in new_data["audiences"]]
@@ -333,8 +334,8 @@ class CourseStudentListPage(INGIniousAdminPage):
 
         new_data["students"] = students
 
-        group = Group.objects.get(id=groupid).modify(
+        Group.objects.get(id=groupid, courseid=course.get_id()).modify(
             description=new_data["description"], audiences=new_data["audiences"], size=new_data["size"],
             students=students)
 
-        return group, errored_students
+        return errored_students
