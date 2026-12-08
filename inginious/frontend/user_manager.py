@@ -505,41 +505,6 @@ class UserManager:
         """
         return UserTask.objects(courseid=courseid, taskid=taskid, username=username).first()
 
-    def get_audience_progress(self, audiences, course) -> dict[str, dict]:
-        """
-        :param audiences: List of audiences for which we want info.
-        :return: A dict mapping audience id to a dict {"tried": 0, "succeeded": 0}
-        """
-        retval = {}
-        taskids = course.get_readable_tasks()
-        for audience in audiences:
-            data = UserTask.objects(
-                courseid=course.get_id(),
-                username__in=audience.students,
-                taskid__in=taskids
-            ).aggregate([
-                {
-                    "$group": {
-                        "_id": "$taskid",
-                        "task_tried": { "$max": { "$gt": ["$tried", 0] } },
-                        "task_succeeded": {"$max": "$succeeded" }
-                    }
-                },
-                {
-                    "$group": {
-                        "_id": None,
-                        "tried": {
-                            "$sum": {"$cond": ["$task_tried", 1, 0]}
-                        },
-                        "succeeded": {
-                            "$sum": {"$cond": ["$task_succeeded", 1, 0]}
-                        }
-                    }
-                }
-            ])
-            retval[audience.id] = next(data, {"tried": 0, "succeeded": 0})
-        return retval
-
     def user_saw_task(self, username, courseid, taskid):
         """ Set in the database that the user has viewed this task """
         if not username:
@@ -663,21 +628,6 @@ class UserManager:
 
         return course_filter and task_filter and group_filter and token_filter
 
-
-    def get_course_audiences(self, course):
-        """ Returns a list of the course audiences"""
-        return natsorted(list(Audience.objects(courseid=course.get_id())), key=lambda x: x["description"])
-
-    def get_course_audiences_per_student(self, course):
-        """ Returns a dictionnary mapping student -> list of audiences it belongs to, for a given course """
-        course_audiences = self.get_course_audiences(course)
-        student_audiences = {}
-        for audience in course_audiences:
-            for student in audience["students"]:
-                if student not in student_audiences:
-                    student_audiences[student] = []
-                student_audiences[student].append(audience)
-        return student_audiences
 
     def get_course_groups(self, course):
         """ Returns a list of the course groups"""

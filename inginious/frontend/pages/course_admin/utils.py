@@ -13,6 +13,7 @@ from collections import OrderedDict
 from flask import  session, redirect, Response, url_for
 from werkzeug.exceptions import Forbidden
 
+from inginious.frontend.controllers.audiences import get_course_audiences
 from inginious.frontend.courses import Course
 from inginious.frontend.pages.utils import INGIniousAuthPage
 
@@ -55,7 +56,7 @@ class INGIniousSubmissionsAdminPage(INGIniousAdminPage):
 
     def get_course_params(self, course, params):
         users = self.get_users(course)
-        audiences = self.user_manager.get_course_audiences(course)
+        audiences = get_course_audiences(course.get_id())
         tasks = course.get_task_dispenser().get_ordered_tasks()
 
         tutored_audiences = [str(audience["id"]) for audience in audiences if
@@ -77,7 +78,7 @@ class INGIniousSubmissionsAdminPage(INGIniousAdminPage):
 
     def get_input_params(self, user_input, course, limit=50):
         users = self.get_users(course)
-        audiences = self.user_manager.get_course_audiences(course)
+        audiences = get_course_audiences(course.get_id())
         tasks = course.get_tasks()
 
         # Sanitise user

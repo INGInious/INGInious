@@ -12,8 +12,8 @@ from natsort import natsorted
 from inginious.frontend.models import Audience, Group, CourseClass
 from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
-from inginious.frontend.controllers.audiences import audiences_to_csv, audiences_from_csv, import_audiences, \
-    CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound
+from inginious.frontend.controllers.audiences import get_course_audiences, get_audience_progress, audiences_to_csv, \
+    audiences_from_csv, import_audiences, CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound
 
 
 class CourseStudentListPage(INGIniousAdminPage):
@@ -73,8 +73,8 @@ class CourseStudentListPage(INGIniousAdminPage):
         user_progress = self.user_manager.get_course_caches(student_list + staff_list, course)
 
         # Audiences and audience progress
-        audiences = self.user_manager.get_course_audiences(course)
-        audience_progress = self.user_manager.get_audience_progress(audiences, course)
+        audiences = get_course_audiences(course.get_id())
+        audience_progress = get_audience_progress(course.get_id(), audiences, course.get_readable_tasks())
 
         if "csv_audiences" in request.args:
             retval = {audience.id: audience.to_mongo() for audience in audiences}
@@ -160,7 +160,7 @@ class CourseStudentListPage(INGIniousAdminPage):
         if course.is_lti():
             return active_tab
 
-        audience_list = self.user_manager.get_course_audiences(course)
+        audience_list = get_course_audiences(course.get_id())
         audience_students = {}
         for audience in audience_list:
             for stud in audience["students"]:

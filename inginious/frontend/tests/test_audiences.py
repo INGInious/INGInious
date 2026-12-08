@@ -12,9 +12,10 @@ import mongoengine
 import pytest
 from testcontainers.community.mongodb import MongoDbContainer
 
-from inginious.frontend.controllers.audiences import audiences_to_csv, audiences_from_csv, import_audiences, \
+from inginious.frontend.controllers.audiences import get_course_audiences, get_course_audiences_per_student, \
+    get_audience_progress, audiences_to_csv, audiences_from_csv, import_audiences, \
     CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound
-from inginious.frontend.models import Audience, CourseClass, User
+from inginious.frontend.models import Audience, CourseClass, User, UserTask
 
 
 @pytest.fixture(scope="module")
@@ -40,6 +41,39 @@ def members_by_audience(courseid):
     """ {description: (students, tutors)} for the audiences of the course """
     return {audience.description: (list(audience.students), list(audience.tutors))
             for audience in Audience.objects(courseid=courseid)}
+
+
+class TestGetters:
+    @pytest.fixture(autouse=True)
+    def audiences(self):
+        return [
+            Audience(courseid="course", description="A10", students=["alice"], tutors=["carol"]).save(),
+            Audience(courseid="course", description="A2", students=["alice", "bob"], tutors=[]).save(),
+            Audience(courseid="other", description="A1", students=["alice"], tutors=[]).save(),
+        ]
+
+    def test_get_course_audiences_in_natural_order(self):
+        assert [audience.description for audience in get_course_audiences("course")] == ["A2", "A10"]
+
+    def test_get_course_audiences_per_student(self):
+        per_student = get_course_audiences_per_student("course")
+        assert {student: [audience.description for audience in audiences]
+                for student, audiences in per_student.items()} == {"alice": ["A2", "A10"], "bob": ["A2"]}
+
+    def test_get_audience_progress_counts_tasks_once(self, audiences):
+        a10, a2, _other = audiences
+        UserTask(courseid="course", taskid="t1", username="alice", tried=2, succeeded=True).save()
+        UserTask(courseid="course", taskid="t1", username="bob", tried=1, succeeded=True).save()
+        UserTask(courseid="course", taskid="t2", username="bob", tried=1, succeeded=False).save()
+        UserTask(courseid="course", taskid="t3", username="bob", tried=0, succeeded=False).save()
+        UserTask(courseid="course", taskid="hidden", username="bob", tried=1, succeeded=True).save()
+        UserTask(courseid="other", taskid="t2", username="alice", tried=1, succeeded=True).save()
+
+        progress = get_audience_progress("course", [a10, a2], ["t1", "t2", "t3"])
+        assert progress == {a10.id: {"tried": 1, "succeeded": 1}, a2.id: {"tried": 2, "succeeded": 1}}
+
+    def test_get_audience_progress_without_attempts(self, audiences):
+        assert get_audience_progress("course", audiences[:1], ["t1"]) == {audiences[0].id: {"tried": 0, "succeeded": 0}}
 
 
 class TestAudiencesFromCsv:

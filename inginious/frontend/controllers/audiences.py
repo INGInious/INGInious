@@ -17,9 +17,10 @@ import csv
 from io import StringIO
 from enum import StrEnum
 
+from bson import ObjectId
 from natsort import natsorted
 
-from inginious.frontend.models import Audience, User, CourseClass
+from inginious.frontend.models import Audience, User, CourseClass, UserTask
 
 class CSVField(StrEnum):
     """ How a user is identified in the CSV """
@@ -42,9 +43,45 @@ class UnknownRole(AudienceImportError): pass  # args: the role
 class UsersNotFound(AudienceImportError): pass  # args: the list of the user ids not found
 
 
+def get_course_audiences(courseid: str) -> list[Audience]:
+    """ Returns the audiences of the course, in the natural order of their description """
+    return natsorted(Audience.objects(courseid=courseid), key=lambda audience: audience.description)
+
+
+def get_course_audiences_per_student(courseid: str) -> dict[str, list[Audience]]:
+    """ Returns the audiences of the course each student belongs to """
+    audiences_per_student: dict[str, list[Audience]] = {}
+    for audience in get_course_audiences(courseid):
+        for student in audience.students:
+            audiences_per_student.setdefault(student, []).append(audience)
+    return audiences_per_student
+
+
+def get_audience_progress(courseid: str, audiences: list[Audience], taskids: list[str]) -> dict[ObjectId, dict[str, int]]:
+    """ Returns, for each audience id, the number of tasks among taskids that at least one of its students
+        "tried" and "succeeded" """
+    progress = {}
+    for audience in audiences:
+        data = UserTask.objects(courseid=courseid, username__in=audience.students, taskid__in=taskids).aggregate([
+            {"$group": {
+                "_id": "$taskid",
+                "task_tried": {"$max": {"$gt": ["$tried", 0]}},
+                "task_succeeded": {"$max": "$succeeded"}
+            }},
+            {"$group": {
+                "_id": None,
+                "tried": {"$sum": {"$cond": ["$task_tried", 1, 0]}},
+                "succeeded": {"$sum": {"$cond": ["$task_succeeded", 1, 0]}}
+            }},
+            {"$project": {"_id": 0}}
+        ])
+        progress[audience.id] = next(data, {"tried": 0, "succeeded": 0})
+    return progress
+
+
 def audiences_to_csv(courseid: str, field: CSVField) -> str:
     """ Returns the audiences of the course as CSV, users identified by field """
-    audiences = natsorted(Audience.objects(courseid=courseid), key=lambda audience: audience.description)
+    audiences = get_course_audiences(courseid)
     users = {username: username for audience in audiences for username in audience.students + audience.tutors}
     if field != CSVField.USERNAME:
         users = {user.username: user[field] for user in User.objects(username__in=list(users)).only("username", field)}
