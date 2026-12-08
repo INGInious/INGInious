@@ -52,7 +52,7 @@ class Task(object):
     """ A task that stores additional context information, specific to the web app """
 
     def __init__(self, courseid : str, taskid : str, content : dict[str, Any]):
-        if not id_checker(courseid) or not id_checker(taskid):
+        if not id_checker(taskid):
             raise Exception(f"Task with invalid id: {courseid}/{taskid}")
 
         content = _migrate_from_v_0_6(content)
@@ -216,7 +216,7 @@ class Task(object):
     @classmethod
     def get(cls, courseid : str, taskid : str):
         """ Fetch a task with id taskid from the specified course filesystem"""
-        if not id_checker(courseid) or not id_checker(taskid):
+        if not id_checker(taskid):
             raise InvalidNameException(f"Task with invalid name: {courseid}/{taskid}")
 
         course_fs = get_fs_provider().from_subfolder(courseid)
