@@ -1,0 +1,180 @@
+# pylint: disable=redefined-outer-name
+# -*- coding: utf-8 -*-
+#
+# This file is part of INGInious. See the LICENSE and the COPYRIGHTS files for
+# more information about the licensing of this file.
+
+""" Tests of the audiences controller, against a MongoDB started in a container by testcontainers.
+    Needs Docker, or Podman with its socket started and DOCKER_HOST pointing to it. """
+import csv
+
+import mongoengine
+import pytest
+from testcontainers.community.mongodb import MongoDbContainer
+
+from inginious.frontend.controllers.audiences import audiences_to_csv, audiences_from_csv, import_audiences, \
+    CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound
+from inginious.frontend.models import Audience, CourseClass, User
+
+
+@pytest.fixture(scope="module")
+def mongo():
+    with MongoDbContainer("mongo:6.0.2") as container:
+        mongoengine.connect("test", host=container.get_connection_url(), uuidRepresentation="standard")
+        yield
+        mongoengine.disconnect()
+
+
+@pytest.fixture(autouse=True)
+def db(mongo):
+    """ Empty database with three users and a course having one student """
+    database = mongoengine.get_db()
+    for collection in database.list_collection_names():
+        database.drop_collection(collection)
+    for username in ("alice", "bob", "carol"):
+        User(username=username, realname=username, email=f"{username}@example.com").save()
+    CourseClass(id="course", students=["zed"]).save()
+
+
+def members_by_audience(courseid):
+    """ {description: (students, tutors)} for the audiences of the course """
+    return {audience.description: (list(audience.students), list(audience.tutors))
+            for audience in Audience.objects(courseid=courseid)}
+
+
+class TestAudiencesFromCsv:
+    def test_converts_rows_to_unsaved_audiences(self):
+        audiences = audiences_from_csv("course", "alice,username,student,A\n"
+                                               "bob,username,tutor,A\n"
+                                               "carol,username,student,B\n")
+        assert [(a.courseid, a.description, a.students, a.tutors) for a in audiences] == [
+            ("course", "A", ["alice"], ["bob"]),
+            ("course", "B", ["carol"], []),
+        ]
+        assert all(audience.id is None for audience in audiences)
+        assert Audience.objects.count() == 0
+
+    def test_identifies_users_by_email(self):
+        [audience] = audiences_from_csv("course", "bob@example.com,email,student,A\n")
+        assert audience.students == ["bob"]
+
+    def test_strips_cells_and_ignores_blank_lines(self):
+        [audience] = audiences_from_csv("course", "\n alice , username , student , A \n   ,  \n")
+        assert (audience.description, audience.students) == ("A", ["alice"])
+
+    def test_drops_duplicate_members(self):
+        [audience] = audiences_from_csv("course", "alice,username,student,A\n"
+                                                "alice@example.com,email,student,A\n")
+        assert audience.students == ["alice"]
+
+    def test_keeps_tutor_only_audiences(self):
+        audiences = audiences_from_csv("course", "alice,username,student,A\n"
+                                               "carol,username,tutor,T\n")
+        assert [(a.description, a.students, a.tutors) for a in audiences] == [
+            ("A", ["alice"], []),
+            ("T", [], ["carol"]),
+        ]
+
+    def test_empty_content(self):
+        assert audiences_from_csv("course", "") == []
+
+    @pytest.mark.parametrize("content", [
+        "alice,username,student\n",
+        "alice,username,student,A,extra\n",
+        "alice,username,student,A\nbob\n",
+    ], ids=["too few columns", "too many columns", "one bad row"])
+    def test_invalid_csv(self, content):
+        with pytest.raises(InvalidCSV):
+            audiences_from_csv("course", content)
+
+    def test_unreadable_csv(self):
+        limit = csv.field_size_limit(4)  # makes the csv module reject longer fields
+        try:
+            with pytest.raises(InvalidCSV):
+                audiences_from_csv("course", "alice,username,student,A\n")
+        finally:
+            csv.field_size_limit(limit)
+
+    def test_unknown_field(self):
+        with pytest.raises(UnknownField) as error:
+            audiences_from_csv("course", "alice,login,student,A\n")
+        assert error.value.args == ("login",)
+
+    def test_unknown_role(self):
+        with pytest.raises(UnknownRole) as error:
+            audiences_from_csv("course", "alice,username,admin,A\n")
+        assert error.value.args == ("admin",)
+
+    def test_lists_all_users_not_found(self):
+        with pytest.raises(UsersNotFound) as error:
+            audiences_from_csv("course", "alice,username,student,A\n"
+                                       "nobody,username,student,A\n"
+                                       "alice,email,student,A\n"  # a username is not an email
+                                       "ghost@example.com,email,tutor,A\n")
+        assert error.value.args == (["nobody", "alice", "ghost@example.com"],)
+
+
+class TestImportAudiences:
+    def test_replaces_the_course_audiences(self):
+        Audience(courseid="course", description="Old", students=["alice"], tutors=[]).save()
+        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\ncarol,username,tutor,A\n"))
+        assert members_by_audience("course") == {"A": (["bob"], ["carol"])}
+
+    def test_keeps_the_id_of_an_audience_with_the_same_description(self):
+        kept = Audience(courseid="course", description="A", students=["alice"], tutors=[]).save()
+        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
+        assert Audience.objects.get(courseid="course", description="A").id == kept.id
+        assert members_by_audience("course") == {"A": (["bob"], [])}
+
+    def test_leaves_other_courses_untouched(self):
+        Audience(courseid="other", description="A", students=["alice"], tutors=[]).save()
+        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
+        assert members_by_audience("other") == {"A": (["alice"], [])}
+
+    def test_registers_the_students_to_the_course(self):
+        import_audiences("course", audiences_from_csv("course", "alice,username,student,A\n"
+                                                            "alice,username,student,B\n"
+                                                            "carol,username,tutor,A\n"))
+        assert sorted(CourseClass.objects.get(id="course").students) == ["alice", "zed"]
+
+    def test_empty_import_deletes_all_the_course_audiences(self):
+        Audience(courseid="course", description="A", students=["alice"], tutors=[]).save()
+        import_audiences("course", [])
+        assert members_by_audience("course") == {}
+
+
+class TestAudiencesToCsv:
+    @pytest.fixture(autouse=True)
+    def audiences(self):
+        Audience(courseid="course", description="A10", students=["alice"], tutors=["carol"]).save()
+        Audience(courseid="course", description="A2", students=["bob", "alice"], tutors=[]).save()
+        Audience(courseid="other", description="A1", students=["carol"], tutors=[]).save()
+
+    def test_by_username_in_natural_order(self):
+        assert audiences_to_csv("course", CSVField.USERNAME).splitlines() == [
+            "bob,username,student,A2",
+            "alice,username,student,A2",
+            "alice,username,student,A10",
+            "carol,username,tutor,A10",
+        ]
+
+    def test_by_email(self):
+        assert audiences_to_csv("course", CSVField.EMAIL).splitlines() == [
+            "bob@example.com,email,student,A2",
+            "alice@example.com,email,student,A2",
+            "alice@example.com,email,student,A10",
+            "carol@example.com,email,tutor,A10",
+        ]
+
+    def test_skips_deleted_users_by_email(self):
+        User.objects(username="bob").delete()
+        assert "bob" not in audiences_to_csv("course", CSVField.EMAIL)
+
+    def test_no_audiences(self):
+        assert audiences_to_csv("other-course", CSVField.USERNAME) == ""
+
+    @pytest.mark.parametrize("field", list(CSVField))
+    def test_round_trip(self, field):
+        before = members_by_audience("course")
+        import_audiences("course", audiences_from_csv("course", audiences_to_csv("course", field)))
+        assert members_by_audience("course") == before
