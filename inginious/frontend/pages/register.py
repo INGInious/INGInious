@@ -180,7 +180,9 @@ Someone (probably you) asked to reset your INGInious password. If this was you, 
         reset = None
         msg = ""
         error = False
-        data = flask.request.form
+        data = flask.request.form.to_dict()
+        for key in ["username", "realname", "email", "password", "password2", "recovery_email", "reset"]:
+            data.setdefault(key, "")
         fields_to_strip = {"username", "realname", "email", "recovery_email"}
         data = {k: v.strip() if k in fields_to_strip else v for k, v in data.items()}
         if "register" in data:

@@ -39,7 +39,7 @@ class AdministrationUserActionPage(INGIniousAdministratorPage):
     """Action on User Admin page."""
 
     def POST_AUTH(self, *args, **kwargs):
-        username = request.form.get("username")
+        username = request.form.get("username", "")
         action = request.form.get("action")
         feedback = None
         if action == "activate":
@@ -56,9 +56,9 @@ class AdministrationUserActionPage(INGIniousAdministratorPage):
             binding_id = request.form.get("binding_id")
             error, feedback = self.user_manager.revoke_binding(username, binding_id)
         elif action == "add_user":
-            realname = request.form.get("realname")
-            email = request.form.get("email")
-            password = request.form.get("password")
+            realname = request.form.get("realname", "")
+            email = request.form.get("email", "")
+            password = request.form.get("password", "")
             try:
                 self.user_manager.create_user({
                     "username": username,

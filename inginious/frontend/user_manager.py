@@ -407,16 +407,15 @@ class UserManager:
         """
         username = values.get("username")
         realname = values.get("realname")
-        email_value = values.get("email")
-        email = self.sanitize_email(email_value if isinstance(email_value, str) else "")
+        email = self.sanitize_email(values.get("email"))
         password = values.get("password")
-        if not isinstance(username, str) or not self.validate_username(username):
+        if not self.validate_username(username):
             raise UserDataValidationException(_("Invalid username format."))
-        if not isinstance(realname, str) or not realname:
+        if not realname:
             raise UserDataValidationException(_("Complete name is required."))
         if email is None:
             raise UserDataValidationException(_("Invalid email format."))
-        if not isinstance(password, str) or len(password) < self.MIN_PASSWORD_LENGTH:
+        if len(password) < self.MIN_PASSWORD_LENGTH:
             raise UserDataValidationException(_("Password too short."))
 
         query = Q(username=username) | Q(email=email)
