@@ -1,0 +1,105 @@
+# -*- coding: utf-8 -*-
+#
+# This file is part of INGInious. See the LICENSE and the COPYRIGHTS files for
+# more information about the licensing of this file.
+
+""" Audiences: subsets of the students of a course, with their tutors.
+
+    They are imported and exported as CSV, without header, one row per member of an audience:
+        user,field,role,description
+    - user: the username or the email of the user, as told by field
+    - field: username or email
+    - role: student or tutor
+    - description: the audience, rows with the same description form one audience
+    For instance: alice@example.com,email,student,Section A
+"""
+import csv
+from io import StringIO
+from enum import StrEnum
+
+from natsort import natsorted
+
+from inginious.frontend.models import Audience, User, CourseClass
+
+class CSVField(StrEnum):
+    """ How a user is identified in the CSV """
+    USERNAME = "username"
+    EMAIL = "email"
+
+
+class Role(StrEnum):
+    STUDENT = "student"
+    TUTOR = "tutor"
+
+
+class AudienceImportError(Exception):
+    """ Base class of the errors raised on a malformed CSV. Pages translate them into messages. """
+
+
+class InvalidCSV(AudienceImportError): pass
+class UnknownField(AudienceImportError): pass  # args: the field
+class UnknownRole(AudienceImportError): pass  # args: the role
+class UsersNotFound(AudienceImportError): pass  # args: the list of the user ids not found
+
+
+def audiences_to_csv(courseid: str, field: CSVField) -> str:
+    """ Returns the audiences of the course as CSV, users identified by field """
+    audiences = natsorted(Audience.objects(courseid=courseid), key=lambda audience: audience.description)
+    users = {username: username for audience in audiences for username in audience.students + audience.tutors}
+    if field != CSVField.USERNAME:
+        users = {user.username: user[field] for user in User.objects(username__in=list(users)).only("username", field)}
+
+    output = StringIO()
+    csv.writer(output).writerows(
+        [users[username], field, role, audience.description]
+        for audience in audiences
+        for role, usernames in ((Role.STUDENT, audience.students), (Role.TUTOR, audience.tutors))
+        for username in usernames if username in users)
+    return output.getvalue()
+
+
+def audiences_from_csv(courseid: str, csv_content: str) -> list[Audience]:
+    """ Converts CSV content into unsaved audiences of the course. Reads the users, writes nothing. """
+    try:
+        rows = [row for row in ([cell.strip() for cell in line] for line in csv.reader(StringIO(csv_content)))
+                if any(row)]
+    except csv.Error as e:
+        raise InvalidCSV() from e
+    if any(len(row) != 4 for row in rows):
+        raise InvalidCSV()
+    for user_id, field, role, description in rows:
+        if field not in list(CSVField):
+            raise UnknownField(field)
+        if role not in list(Role):
+            raise UnknownRole(role)
+
+    usernames: dict[str, dict[str, str]] = {}  # field -> user id in the CSV -> username
+    for field in CSVField:
+        user_ids = [user_id for user_id, row_field, *rest in rows if row_field == field]
+        users = User.objects(**{field + "__in": user_ids}).only(*CSVField)
+        usernames[field] = {user[field]: user.username for user in users}
+    missing = [user_id for user_id, field, *rest in rows if user_id not in usernames[field]]
+    if missing:
+        raise UsersNotFound(missing)
+
+    audiences: dict[str, Audience] = {}  # description -> audience
+    for user_id, field, role, description in rows:
+        if description not in audiences:
+            audiences[description] = Audience(courseid=courseid, description=description, students=[], tutors=[])
+        members = audiences[description].students if role == Role.STUDENT else audiences[description].tutors
+        username = usernames[field][user_id]
+        if username not in members:
+            members.append(username)
+    return list(audiences.values())
+
+
+def import_audiences(courseid: str, audiences: list[Audience]) -> None:
+    """ Replaces the audiences of the course and registers their students to the course.
+        An audience keeps its id if its description is unchanged: groups refer to audiences by id. """
+    existing = {audience.description: audience.id for audience in Audience.objects(courseid=courseid)}
+    for audience in audiences:
+        audience.id = existing.pop(audience.description, None)
+        audience.save()
+    Audience.objects(id__in=list(existing.values())).delete()
+    CourseClass.objects(id=courseid).update(
+        add_to_set__students=[student for audience in audiences for student in audience.students])
