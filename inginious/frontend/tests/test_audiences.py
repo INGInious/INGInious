@@ -13,7 +13,8 @@ import pytest
 from testcontainers.community.mongodb import MongoDbContainer
 
 from inginious.frontend.controllers.audiences import get_audience, get_course_audiences, \
-    get_course_audiences_per_student, get_audience_progress, create_audience, update_audience, delete_audiences, \
+    get_course_audiences_per_student, get_tutored_audiences, get_audiences_students, get_audience_progress, \
+    create_audience, update_audience, delete_audiences, \
     remove_student_from_audiences, empty_course_audiences, delete_course_audiences, move_course_audiences, \
     audiences_to_csv, audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, \
     UnknownRole, UsersNotFound
@@ -69,6 +70,19 @@ class TestGetters:
 
     def test_get_course_audiences_in_natural_order(self):
         assert [audience.description for audience in get_course_audiences("course")] == ["A2", "A10"]
+
+    def test_get_tutored_audiences(self):
+        assert [audience.description for audience in get_tutored_audiences("course", "carol")] == ["A10"]
+        assert get_tutored_audiences("other", "carol") == []
+
+    def test_get_audiences_students(self, audiences):
+        a10, a2, other = audiences
+        assert sorted(get_audiences_students("course", [str(a10.id), str(a2.id)])) == ["alice", "bob"]
+
+    def test_get_audiences_students_ignores_other_ids(self, audiences):
+        a10, a2, other = audiences
+        other.update(push__students="zed")
+        assert get_audiences_students("course", [str(a10.id), str(other.id), "not an id"]) == ["alice"]
 
     def test_get_course_audiences_per_student(self):
         per_student = get_course_audiences_per_student("course")

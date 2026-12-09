@@ -57,6 +57,17 @@ def get_course_audiences(courseid: str) -> list[Audience]:
     return natsorted(Audience.objects(courseid=courseid), key=lambda audience: audience.description)
 
 
+def get_tutored_audiences(courseid: str, username: str) -> list[Audience]:
+    """ Returns the audiences of the course the user is a tutor of """
+    return list(Audience.objects(courseid=courseid, tutors=username))
+
+
+def get_audiences_students(courseid: str, audienceids: list[str]) -> list[str]:
+    """ Returns the students of the audiences of the course, without duplicates. Ignores the other ids. """
+    valid_ids = [ObjectId(audienceid) for audienceid in audienceids if ObjectId.is_valid(audienceid)]
+    return Audience.objects(courseid=courseid, id__in=valid_ids).distinct("students")
+
+
 def get_course_audiences_per_student(courseid: str) -> dict[str, list[Audience]]:
     """ Returns the audiences of the course each student belongs to """
     audiences_per_student: dict[str, list[Audience]] = {}
