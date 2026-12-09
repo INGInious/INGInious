@@ -104,11 +104,17 @@ def get_course_audiences_progress(courseid: str, taskids: list[str]) -> dict[Obj
     return progress
 
 
-def create_audience(courseid: str, description: str) -> Audience:
-    """ Creates an empty audience in the course """
+def _clean_description(description: str) -> str:
+    """ Returns the description without its surrounding spaces. Raises EmptyDescription if nothing remains. """
     description = description.strip()
     if not description:
         raise EmptyDescription()
+    return description
+
+
+def create_audience(courseid: str, description: str) -> Audience:
+    """ Creates an empty audience in the course """
+    description = _clean_description(description)
     if Audience.objects(courseid=courseid, description=description).count():
         raise DuplicateDescription(description)
     return Audience(courseid=courseid, description=description, students=[], tutors=[]).save()
@@ -117,9 +123,7 @@ def create_audience(courseid: str, description: str) -> Audience:
 def update_audience(courseid: str, audienceid: str, description: str, students: list[str], tutors: list[str]) -> None:
     """ Updates an audience of the course and registers its students to the course """
     audience = get_audience(courseid, audienceid)
-    description = description.strip()
-    if not description:
-        raise EmptyDescription()
+    description = _clean_description(description)
     if Audience.objects(courseid=courseid, description=description, id__ne=audience.id).count():
         raise DuplicateDescription(description)
     # drop duplicates, keeping the order in which the users are displayed
@@ -214,7 +218,15 @@ def audiences_from_csv(courseid: str, csv_content: str) -> list[Audience]:
 
 def replace_course_audiences(courseid: str, audiences: list[Audience]) -> None:
     """ Replaces the audiences of the course and registers their students to the course.
-        An audience keeps its id if its description is unchanged: groups refer to audiences by id. """
+        An audience keeps its id if its description is unchanged: groups refer to audiences by id.
+        Nothing is written if a description is empty or shared by two audiences. """
+    descriptions = set()
+    for audience in audiences:
+        audience.courseid, audience.description = courseid, _clean_description(audience.description)
+        if audience.description in descriptions:
+            raise DuplicateDescription(audience.description)
+        descriptions.add(audience.description)
+
     existing = {audience.description: audience.id for audience in Audience.objects(courseid=courseid)}
     for audience in audiences:
         audience.id = existing.pop(audience.description, None)

@@ -331,6 +331,26 @@ class TestReplaceCourseAudiences:
         replace_course_audiences("course", [])
         assert members_by_audience("course") == {}
 
+    def test_writes_nothing_if_two_audiences_share_a_description(self):
+        Audience(courseid="course", description="Old", students=["alice"], tutors=[]).save()
+        with pytest.raises(DuplicateDescription) as error:
+            replace_course_audiences("course", [Audience(description="A", students=["bob"], tutors=[]),
+                                                Audience(description=" A ", students=["carol"], tutors=[])])
+        assert error.value.args == ("A",)
+        assert members_by_audience("course") == {"Old": (["alice"], [])}
+
+    def test_writes_nothing_if_a_description_is_empty(self):
+        Audience(courseid="course", description="Old", students=["alice"], tutors=[]).save()
+        with pytest.raises(EmptyDescription):
+            replace_course_audiences("course", [Audience(description="A", students=["bob"], tutors=[]),
+                                                Audience(description=" ", students=["carol"], tutors=[])])
+        assert members_by_audience("course") == {"Old": (["alice"], [])}
+
+    def test_saves_the_audiences_in_the_course(self):
+        replace_course_audiences("course", [Audience(courseid="other", description="A", students=["bob"], tutors=[])])
+        assert members_by_audience("course") == {"A": (["bob"], [])}
+        assert members_by_audience("other") == {}
+
 
 class TestAudiencesToCsv:
     @pytest.fixture(autouse=True)
