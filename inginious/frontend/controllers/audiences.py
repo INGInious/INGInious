@@ -80,12 +80,11 @@ def get_course_audiences_per_student(courseid: str) -> dict[str, list[Audience]]
     return audiences_per_student
 
 
-def get_audience_progress(courseid: str, audiences: list[Audience],
-                          taskids: list[str]) -> dict[ObjectId, dict[str, int]]:
-    """ Returns, for each audience id, the number of tasks among taskids that at least one of its students
-        "tried" and "succeeded" """
+def get_course_audiences_progress(courseid: str, taskids: list[str]) -> dict[ObjectId, dict[str, int]]:
+    """ Returns, for each audience id of the course, the number of tasks among taskids that at least one of its
+        students "tried" and "succeeded" """
     progress = {}
-    for audience in audiences:
+    for audience in Audience.objects(courseid=courseid):
         data = UserTask.objects(courseid=courseid, username__in=audience.students, taskid__in=taskids).aggregate([
             {"$group": {
                 "_id": "$taskid",
