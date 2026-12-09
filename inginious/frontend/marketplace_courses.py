@@ -80,9 +80,9 @@ class MarketplaceCourse(object):
 
 
 def get_all_marketplace_courses():
-    r = requests.get(MARKETPLACE_URL)
-    marketplace_file = loads_json_or_yaml("marketplace.json", r.content)
     try:
+        r = requests.get(MARKETPLACE_URL)
+        marketplace_file = loads_json_or_yaml("marketplace.json", r.content)
         return {course["id"]: MarketplaceCourse(course) for course in marketplace_file}
     except:
         logging.getLogger("inginious.webapp.marketplace").info("Could not load marketplace")

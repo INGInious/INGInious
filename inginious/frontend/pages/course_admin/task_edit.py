@@ -60,7 +60,7 @@ class CourseEditTask(INGIniousAdminPage):
 
     def POST_AUTH(self, courseid, taskid):  # pylint: disable=arguments-differ
         """ Edit a task """
-        if not id_checker(taskid) or not id_checker(courseid):
+        if not id_checker(taskid) or not Course.is_valid_id(courseid):
             raise NotFound(description=_("Invalid course/task id"))
 
         __, __ = self.get_course_and_check_rights(courseid, allow_all_staff=False)
