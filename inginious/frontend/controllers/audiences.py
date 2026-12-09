@@ -39,7 +39,7 @@ class AudienceError(Exception):
     """ Base class of the errors raised by the audiences controller. Pages translate them into messages. """
 
 
-class AudienceNotFound(AudienceError): pass  # args: the list of the audience ids not found in the course
+class AudienceNotFound(AudienceError): pass  # args: the audience id, not found in the course
 class UsersNotFound(AudienceError): pass  # args: the list of the user ids not found
 class DuplicateDescription(AudienceError): pass  # args: the description, already used by an audience of the course
 class InvalidCSV(AudienceError): pass
@@ -51,7 +51,7 @@ def get_audience(courseid: str, audienceid: str) -> Audience:
     """ Returns the audience, only if it belongs to the course """
     audience = Audience.objects(id=audienceid, courseid=courseid).first() if ObjectId.is_valid(audienceid) else None
     if audience is None:
-        raise AudienceNotFound([audienceid])
+        raise AudienceNotFound(audienceid)
     return audience
 
 
@@ -129,15 +129,9 @@ def update_audience(courseid: str, audienceid: str, description: str, students: 
     CourseClass.objects(id=courseid).update(add_to_set__students=students, upsert=True)
 
 
-def delete_audiences(courseid: str, audienceids: list[str]) -> None:
-    """ Deletes audiences of the course. Nothing is deleted if one of them is not an audience of the course. """
-    valid_ids = [ObjectId(audienceid) for audienceid in audienceids if ObjectId.is_valid(audienceid)]
-    existing = set(Audience.objects(courseid=courseid, id__in=valid_ids).scalar("id"))
-    missing = [audienceid for audienceid in audienceids
-               if not ObjectId.is_valid(audienceid) or ObjectId(audienceid) not in existing]
-    if missing:
-        raise AudienceNotFound(missing)
-    Audience.objects(courseid=courseid, id__in=valid_ids).delete()
+def delete_audience(courseid: str, audienceid: str) -> None:
+    """ Deletes an audience of the course """
+    get_audience(courseid, audienceid).delete()
 
 
 def remove_student_from_audiences(courseid: str, username: str) -> None:

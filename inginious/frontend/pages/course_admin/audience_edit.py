@@ -11,7 +11,7 @@ from flask import request, redirect, render_template, url_for
 from werkzeug.exceptions import NotFound
 
 from inginious.frontend.pages.course_admin.utils import INGIniousAdminPage
-from inginious.frontend.controllers.audiences import get_audience, update_audience, delete_audiences, \
+from inginious.frontend.controllers.audiences import get_audience, update_audience, delete_audience, \
     AudienceNotFound, UsersNotFound, DuplicateDescription
 
 
@@ -39,12 +39,10 @@ class CourseEditAudience(INGIniousAdminPage):
     def POST_AUTH(self, courseid, audienceid=''):  # pylint: disable=arguments-differ
         """ Updates the audience, or deletes it """
         course, __ = self.get_course_and_check_rights(courseid, allow_all_staff=True)
-        delete = request.form.getlist("delete")
         try:
-            if delete:
-                delete_audiences(courseid, delete)
-                if audienceid in delete:
-                    return redirect(url_for("coursestudentlistpage", courseid=courseid, audiences=""))
+            if "delete" in request.form:
+                delete_audience(courseid, audienceid)
+                return redirect(url_for("coursestudentlistpage", courseid=courseid, audiences=""))
             else:
                 try:
                     audience = json.loads(request.form["audiences"])[0]
@@ -56,7 +54,7 @@ class CourseEditAudience(INGIniousAdminPage):
                 update_audience(courseid, audienceid, description, students, tutors)
             msg, error = _("Audience updated."), False
         except AudienceNotFound as e:
-            msg, error = _("Audience with id {} not found.").format(", ".join(e.args[0])), True
+            msg, error = _("Audience with id {} not found.").format(e.args[0]), True
         except UsersNotFound as e:
             msg, error = _("User not found : {}").format(", ".join(e.args[0])), True
         except DuplicateDescription as e:

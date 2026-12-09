@@ -14,7 +14,7 @@ from testcontainers.community.mongodb import MongoDbContainer
 
 from inginious.frontend.controllers.audiences import get_audience, get_course_audiences, \
     get_course_audiences_per_student, get_tutored_audiences, get_audiences_students, get_audience_progress, \
-    create_audience, update_audience, delete_audiences, \
+    create_audience, update_audience, delete_audience, \
     remove_student_from_audiences, empty_course_audiences, delete_course_audiences, move_course_audiences, \
     audiences_to_csv, audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, \
     UnknownRole, UsersNotFound, DuplicateDescription
@@ -62,7 +62,7 @@ class TestGetters:
     def test_get_unknown_audience(self, audienceid):
         with pytest.raises(AudienceNotFound) as error:
             get_audience("course", audienceid)
-        assert error.value.args == ([audienceid],)
+        assert error.value.args == (audienceid,)
 
     def test_get_audience_of_another_course(self, audiences):
         with pytest.raises(AudienceNotFound):
@@ -195,22 +195,22 @@ class TestUpdateAudience:
         assert members_by_audience("other") == {"A": ([], [])}
 
 
-class TestDeleteAudiences:
-    @pytest.fixture
-    def audiences(self):
-        return [Audience(courseid="course", description=description, students=[], tutors=[]).save()
-                for description in ("A", "B", "C")]
-
-    def test_deletes_the_audiences(self, audiences):
-        delete_audiences("course", [str(audiences[0].id), str(audiences[2].id)])
+class TestDeleteAudience:
+    def test_deletes_the_audience(self):
+        audience = Audience(courseid="course", description="A", students=[], tutors=[]).save()
+        Audience(courseid="course", description="B", students=[], tutors=[]).save()
+        delete_audience("course", str(audience.id))
         assert members_by_audience("course").keys() == {"B"}
 
-    def test_deletes_nothing_if_an_audience_is_unknown(self, audiences):
+    @pytest.mark.parametrize("audienceid", ["not an id", "000000000000000000000000"])
+    def test_unknown_audience(self, audienceid):
+        with pytest.raises(AudienceNotFound):
+            delete_audience("course", audienceid)
+
+    def test_audience_of_another_course(self):
         other = Audience(courseid="other", description="A", students=[], tutors=[]).save()
-        with pytest.raises(AudienceNotFound) as error:
-            delete_audiences("course", [str(audiences[0].id), "not an id", str(other.id)])
-        assert error.value.args == (["not an id", str(other.id)],)
-        assert members_by_audience("course").keys() == {"A", "B", "C"}
+        with pytest.raises(AudienceNotFound):
+            delete_audience("course", str(other.id))
         assert members_by_audience("other").keys() == {"A"}
 
 
