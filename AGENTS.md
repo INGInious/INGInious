@@ -39,8 +39,8 @@
 - **Refactor first, then add features**, in separate commits or PRs.
 - **Fix the root cause, not the symptom.** Do not add a local guard where the bad data shows up;
   fix where it is produced (form, loader, validator).
-- **The code base has few tests: do not rely on them.** Run every code path you changed in the
-  running application before considering the change done.
+- **The code base has few tests: do not rely on them alone.** Check each change either in the
+  running application or with a test that covers it. If a path could not be checked, say so.
 - Commit messages: `[component] short imperative summary`, e.g.
   `[course_admin/danger_zone] keep staff submissions when archiving`.
 - After a change, delete what it left unused (functions, imports, parameters). Comments describe
