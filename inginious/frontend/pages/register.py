@@ -19,6 +19,7 @@ from inginious.frontend.pages.utils import INGIniousPage
 from inginious.frontend.flask.mail import mail
 from inginious.frontend.user_manager import UserManager
 from inginious.frontend.models import User
+from inginious.common.exceptions import UserDataValidationException
 
 
 class RegistrationPage(INGIniousPage):
@@ -63,60 +64,44 @@ class RegistrationPage(INGIniousPage):
         error = False
         msg = ""
 
-        email = UserManager.sanitize_email(data["email"])
-
-        # Check input format
-        if re.match(r"^[-_|~0-9A-Z]{4,}$", data["username"], re.IGNORECASE) is None:
-            error = True
-            msg = _("Invalid username format.")
-        elif not data["realname"]:
-            error = True
-            msg = _("Complete name is required.")
-        elif email is None:
-            error = True
-            msg = _("Invalid email format.")
-        elif len(data["passwd"]) < 6:
-            error = True
-            msg = _("Password too short.")
-        elif data["passwd"] != data["passwd2"]:
+        if data["password"] != data["password2"]:
             error = True
             msg = _("Passwords don't match !")
-        elif current_app.config["IS_TOS_DEFINED"] and "term_policy_check" not in data:
+        elif current_app.config["IS_TOS_DEFINED"] and "tos_accepted" not in data:
             error = True
             msg = _("Please accept the Terms of Service and Data Privacy")
+        else:
+            try:
+                data["language"] = session.language
+                user = self.user_manager.create_user(data, activate=False)
+            except UserDataValidationException as e:
+                error = True
+                msg = str(e)
+            except Exception as e:
+                error = True
+                msg = _("An error occurred while creating your account. Please contact the administrator.")
+                self._logger.warning("Error while creating user {} : {}".format(data.get("username"), str(e)))
 
         if not error:
-            existing_user = User.objects(Q(username=data["username"]) | Q(email=email)).first()
-            if existing_user is not None:
-                error = True
-                if existing_user["username"] == data["username"]:
-                    msg = _("This username is already taken !")
-                else:
-                    msg = _("This email address is already in use !")
-            else:
-                passwd_hash = UserManager.hash_password(data["passwd"])
-                activate_hash = UserManager.hash_password_sha512(str(secrets.randbits(256)))
-                User(username= data["username"], realname=data["realname"], email=email,
-                     password=passwd_hash, activate=activate_hash,
-                     language=session.language, tos_accepted=True).save()
-                try:
-                    subject = _("Welcome on INGInious")
-                    body = _("""Welcome on INGInious !
+            # sending mail to user for activation
+            try:
+                subject = _("Welcome on INGInious")
+                body = _("""Welcome on INGInious !
 
 To activate your account, please click on the following link :
-""") + flask.request.url_root + "register?activate=" + activate_hash
+""") + flask.request.url_root + "register?activate=" + user.activate
 
-                    message = Message(recipients=[(data["realname"], email)],
-                                      subject=subject,
-                                      body=body)
-                    mail.send(message)
-                    msg = _("You are succesfully registered. An email has been sent to you for activation.")
-                except Exception as ex:
-                    # Remove newly inserted user (do not add after to prevent email sending in case of failure)
-                    User.objects(username=data["username"]).delete()
-                    error = True
-                    msg = _("Something went wrong while sending you activation email. Please contact the administrator.")
-                    self._logger.error("Couldn't send email : {}".format(str(ex)))
+                message = Message(recipients=[(user.realname, user.email)],
+                                  subject=subject,
+                                  body=body)
+                mail.send(message)
+                msg = _("You are succesfully registered. An email has been sent to you for activation.")
+            except Exception as ex:
+                # Remove newly inserted user (do not add after to prevent email sending in case of failure)
+                User.objects(username=user.username).delete()
+                error = True
+                msg = _("Something went wrong while sending you activation email. Please contact the administrator.")
+                self._logger.error("Couldn't send email : {}".format(str(ex)))
 
         return msg, error
 
@@ -168,15 +153,15 @@ Someone (probably you) asked to reset your INGInious password. If this was you, 
         msg = ""
 
         # Check input format
-        if len(data["passwd"]) < 6:
+        if len(data["password"]) < self.user_manager.MIN_PASSWORD_LENGTH :
             error = True
             msg = _("Password too short.")
-        elif data["passwd"] != data["passwd2"]:
+        elif data["password"] != data["password2"]:
             error = True
             msg = _("Passwords don't match !")
 
         if not error:
-            passwd_hash = UserManager.hash_password(data["passwd"])
+            passwd_hash = UserManager.hash_password(data["password"])
             user = User.objects(reset=data["reset"]).modify(set__password=passwd_hash,
                                                             unset__reset=True, unset__activate=True, new=True)
             if user is None:
@@ -195,7 +180,9 @@ Someone (probably you) asked to reset your INGInious password. If this was you, 
         reset = None
         msg = ""
         error = False
-        data = flask.request.form
+        data = flask.request.form.to_dict()
+        for key in ["username", "realname", "email", "password", "password2", "recovery_email", "reset"]:
+            data.setdefault(key, "")
         fields_to_strip = {"username", "realname", "email", "recovery_email"}
         data = {k: v.strip() if k in fields_to_strip else v for k, v in data.items()}
         if "register" in data:

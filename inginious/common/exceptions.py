@@ -45,3 +45,7 @@ class TaskReaderNotFoundException(Exception):
 class ImportCourseException(Exception):
     pass
 
+
+class UserDataValidationException(Exception):
+    pass
+
