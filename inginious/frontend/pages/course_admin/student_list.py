@@ -14,7 +14,7 @@ from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
 from inginious.frontend.controllers.audiences import get_course_audiences, get_audience_progress, create_audience, \
     empty_course_audiences, audiences_to_csv, audiences_from_csv, import_audiences, CSVField, InvalidCSV, \
-    UnknownField, UnknownRole, UsersNotFound
+    UnknownField, UnknownRole, UsersNotFound, DuplicateDescription
 
 
 class CourseStudentListPage(INGIniousAdminPage):
@@ -128,8 +128,12 @@ class CourseStudentListPage(INGIniousAdminPage):
 
     def post_audiences(self, course, data, active_tab, msg, error):
         if 'audience' in data:
-            create_audience(course.get_id(), data['audience'])
-            msg["audiences"] = _("New audience created.")
+            try:
+                create_audience(course.get_id(), data['audience'])
+                msg["audiences"] = _("New audience created.")
+            except DuplicateDescription as e:
+                msg["audiences"] = _("An audience named {} already exists.").format(e.args[0])
+                error["audiences"] = True
             active_tab = "tab_audiences"
 
         if data.get("audiencefile") and "upload_audiences_creation" in data:

@@ -17,7 +17,7 @@ from inginious.frontend.controllers.audiences import get_audience, get_course_au
     create_audience, update_audience, delete_audiences, \
     remove_student_from_audiences, empty_course_audiences, delete_course_audiences, move_course_audiences, \
     audiences_to_csv, audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, \
-    UnknownRole, UsersNotFound
+    UnknownRole, UsersNotFound, DuplicateDescription
 from inginious.frontend.models import Audience, CourseClass, User, UserTask
 
 
@@ -105,10 +105,23 @@ class TestGetters:
         assert get_audience_progress("course", audiences[:1], ["t1"]) == {audiences[0].id: {"tried": 0, "succeeded": 0}}
 
 
-def test_create_audience():
-    audience = create_audience("course", "A")
-    assert Audience.objects.get(id=audience.id).courseid == "course"
-    assert members_by_audience("course") == {"A": ([], [])}
+class TestCreateAudience:
+    def test_creates_an_empty_audience(self):
+        audience = create_audience("course", " A ")
+        assert Audience.objects.get(id=audience.id).courseid == "course"
+        assert members_by_audience("course") == {"A": ([], [])}
+
+    def test_duplicate_description(self):
+        create_audience("course", "A")
+        with pytest.raises(DuplicateDescription) as error:
+            create_audience("course", "A ")
+        assert error.value.args == ("A",)
+        assert Audience.objects(courseid="course").count() == 1
+
+    def test_same_description_in_another_course(self):
+        create_audience("other", "A")
+        create_audience("course", "A")
+        assert Audience.objects(description="A").count() == 2
 
 
 class TestCourseAudiences:
@@ -149,6 +162,16 @@ class TestUpdateAudience:
     def test_updates_the_audience(self, audience):
         update_audience("course", str(audience.id), "B", ["bob", "alice", "bob"], ["carol"])
         assert members_by_audience("course") == {"B": (["bob", "alice"], ["carol"])}
+
+    def test_keeps_its_own_description(self, audience):
+        update_audience("course", str(audience.id), " A ", ["bob"], [])
+        assert members_by_audience("course") == {"A": (["bob"], [])}
+
+    def test_duplicate_description(self, audience):
+        Audience(courseid="course", description="B", students=[], tutors=[]).save()
+        with pytest.raises(DuplicateDescription):
+            update_audience("course", str(audience.id), "B", ["bob"], [])
+        assert members_by_audience("course") == {"A": (["alice"], []), "B": ([], [])}
 
     def test_registers_the_students_to_the_course(self, audience):
         update_audience("course", str(audience.id), "A", ["bob"], ["carol"])

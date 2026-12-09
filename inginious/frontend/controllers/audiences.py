@@ -11,6 +11,7 @@
     - field: username or email
     - role: student or tutor
     - description: the audience, rows with the same description form one audience
+    The description identifies an audience in its course: two audiences of a course can not share it.
     For instance: alice@example.com,email,student,Section A
 """
 import csv
@@ -40,6 +41,7 @@ class AudienceError(Exception):
 
 class AudienceNotFound(AudienceError): pass  # args: the list of the audience ids not found in the course
 class UsersNotFound(AudienceError): pass  # args: the list of the user ids not found
+class DuplicateDescription(AudienceError): pass  # args: the description, already used by an audience of the course
 class InvalidCSV(AudienceError): pass
 class UnknownField(AudienceError): pass  # args: the field
 class UnknownRole(AudienceError): pass  # args: the role
@@ -103,12 +105,18 @@ def get_audience_progress(courseid: str, audiences: list[Audience],
 
 def create_audience(courseid: str, description: str) -> Audience:
     """ Creates an empty audience in the course """
+    description = description.strip()
+    if Audience.objects(courseid=courseid, description=description).count():
+        raise DuplicateDescription(description)
     return Audience(courseid=courseid, description=description, students=[], tutors=[]).save()
 
 
 def update_audience(courseid: str, audienceid: str, description: str, students: list[str], tutors: list[str]) -> None:
     """ Updates an audience of the course and registers its students to the course """
     audience = get_audience(courseid, audienceid)
+    description = description.strip()
+    if Audience.objects(courseid=courseid, description=description, id__ne=audience.id).count():
+        raise DuplicateDescription(description)
     # drop duplicates, keeping the order in which the users are displayed
     students, tutors = list(dict.fromkeys(students)), list(dict.fromkeys(tutors))
     known = set(User.objects(username__in=students + tutors).distinct("username"))
