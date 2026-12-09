@@ -85,8 +85,7 @@ For example, the INGInious tutorial course is installed with the following comma
 
 .. code-block::
 
-   $ git clone https://github.com/INGInious/demo-tasks.git
-   $ mv demo-tasks/tutorial tasks/
+   $ git clone https://github.com/INGInious/tutorial.git tasks/tutorial
 
 *If you encounter permission errors, you should run the following command:*
 
