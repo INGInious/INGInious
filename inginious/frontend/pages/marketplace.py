@@ -88,9 +88,9 @@ def import_course(course, new_courseid, username):
         new_descriptor["name"] = old_descriptor["name"] + " - " + new_courseid
     else:
         new_descriptor["name"] = new_courseid
-    if "toc" in old_descriptor:
-        new_descriptor["task_dispenser"] = "toc"
-        new_descriptor["dispenser_data"] = {"config": {}, "toc": old_descriptor["toc"]}
+    if "dispenser_data" in old_descriptor:
+        new_descriptor["task_dispenser"] = old_descriptor.get("task_dispenser", "toc")
+        new_descriptor["dispenser_data"] = old_descriptor["dispenser_data"]
 
     try:
         Course(new_courseid, new_descriptor).save()
