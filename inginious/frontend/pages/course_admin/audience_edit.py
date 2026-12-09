@@ -12,7 +12,7 @@ from werkzeug.exceptions import NotFound
 
 from inginious.frontend.pages.course_admin.utils import INGIniousAdminPage
 from inginious.frontend.controllers.audiences import get_audience, update_audience, delete_audience, \
-    AudienceNotFound, UsersNotFound, DuplicateDescription
+    AudienceNotFound, UsersNotFound, DuplicateDescription, EmptyDescription
 
 
 class CourseEditAudience(INGIniousAdminPage):
@@ -59,4 +59,6 @@ class CourseEditAudience(INGIniousAdminPage):
             msg, error = _("User not found : {}").format(", ".join(e.args[0])), True
         except DuplicateDescription as e:
             msg, error = _("An audience named {} already exists.").format(e.args[0]), True
+        except EmptyDescription:
+            msg, error = _("The audience description can not be empty."), True
         return self.display_page(course, audienceid, msg, error)

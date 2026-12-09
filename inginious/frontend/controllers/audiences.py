@@ -11,7 +11,8 @@
     - field: username or email
     - role: student or tutor
     - description: the audience, rows with the same description form one audience
-    The description identifies an audience in its course: two audiences of a course can not share it.
+    The description identifies an audience in its course: it can not be empty, and two audiences of a course can
+    not share it.
     For instance: alice@example.com,email,student,Section A
 """
 import csv
@@ -42,6 +43,7 @@ class AudienceError(Exception):
 class AudienceNotFound(AudienceError): pass  # args: the audience id, not found in the course
 class UsersNotFound(AudienceError): pass  # args: the list of the user ids not found
 class DuplicateDescription(AudienceError): pass  # args: the description, already used by an audience of the course
+class EmptyDescription(AudienceError): pass
 class InvalidCSV(AudienceError): pass
 class UnknownField(AudienceError): pass  # args: the field
 class UnknownRole(AudienceError): pass  # args: the role
@@ -105,6 +107,8 @@ def get_course_audiences_progress(courseid: str, taskids: list[str]) -> dict[Obj
 def create_audience(courseid: str, description: str) -> Audience:
     """ Creates an empty audience in the course """
     description = description.strip()
+    if not description:
+        raise EmptyDescription()
     if Audience.objects(courseid=courseid, description=description).count():
         raise DuplicateDescription(description)
     return Audience(courseid=courseid, description=description, students=[], tutors=[]).save()
@@ -114,6 +118,8 @@ def update_audience(courseid: str, audienceid: str, description: str, students: 
     """ Updates an audience of the course and registers its students to the course """
     audience = get_audience(courseid, audienceid)
     description = description.strip()
+    if not description:
+        raise EmptyDescription()
     if Audience.objects(courseid=courseid, description=description, id__ne=audience.id).count():
         raise DuplicateDescription(description)
     # drop duplicates, keeping the order in which the users are displayed
@@ -183,6 +189,8 @@ def audiences_from_csv(courseid: str, csv_content: str) -> list[Audience]:
             raise UnknownField(field)
         if role not in list(Role):
             raise UnknownRole(role)
+        if not description:
+            raise EmptyDescription()
 
     usernames: dict[str, dict[str, str]] = {}  # field -> user id in the CSV -> username
     for field in CSVField:

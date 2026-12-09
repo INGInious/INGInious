@@ -16,7 +16,8 @@ from inginious.frontend.controllers.audiences import get_audience, get_course_au
     get_course_audiences_per_student, get_course_audiences_progress, get_tutored_audiences, get_audiences_students, \
     create_audience, update_audience, delete_audience, remove_student_from_audiences, empty_course_audiences, \
     delete_course_audiences, move_course_audiences, replace_course_audiences, audiences_to_csv, audiences_from_csv, \
-    CSVField, AudienceNotFound, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription
+    CSVField, AudienceNotFound, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription, \
+    EmptyDescription
 from inginious.frontend.models import Audience, CourseClass, User, UserTask
 
 
@@ -124,6 +125,11 @@ class TestCreateAudience:
         create_audience("course", "A")
         assert Audience.objects(description="A").count() == 2
 
+    def test_empty_description(self):
+        with pytest.raises(EmptyDescription):
+            create_audience("course", "  ")
+        assert Audience.objects.count() == 0
+
 
 class TestCourseAudiences:
     @pytest.fixture(autouse=True)
@@ -167,6 +173,11 @@ class TestUpdateAudience:
     def test_keeps_its_own_description(self, audience):
         update_audience("course", str(audience.id), " A ", ["bob"], [])
         assert members_by_audience("course") == {"A": (["bob"], [])}
+
+    def test_empty_description(self, audience):
+        with pytest.raises(EmptyDescription):
+            update_audience("course", str(audience.id), "  ", ["bob"], [])
+        assert members_by_audience("course") == {"A": (["alice"], [])}
 
     def test_duplicate_description(self, audience):
         Audience(courseid="course", description="B", students=[], tutors=[]).save()
@@ -277,6 +288,10 @@ class TestAudiencesFromCsv:
         with pytest.raises(UnknownRole) as error:
             audiences_from_csv("course", "alice,username,admin,A\n")
         assert error.value.args == ("admin",)
+
+    def test_empty_description(self):
+        with pytest.raises(EmptyDescription):
+            audiences_from_csv("course", "alice,username,student,A\nbob,username,student,  \n")
 
     def test_lists_all_users_not_found(self):
         with pytest.raises(UsersNotFound) as error:

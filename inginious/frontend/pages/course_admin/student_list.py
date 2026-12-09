@@ -14,7 +14,7 @@ from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
 from inginious.frontend.controllers.audiences import get_course_audiences, get_course_audiences_progress, \
     create_audience, empty_course_audiences, replace_course_audiences, audiences_to_csv, audiences_from_csv, \
-    CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription
+    CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription, EmptyDescription
 
 
 class CourseStudentListPage(INGIniousAdminPage):
@@ -134,6 +134,8 @@ class CourseStudentListPage(INGIniousAdminPage):
             except DuplicateDescription as e:
                 msg["audiences"] = _("An audience named {} already exists.").format(e.args[0])
                 error["audiences"] = True
+            except EmptyDescription:
+                msg["audiences"], error["audiences"] = _("The audience description can not be empty."), True
             active_tab = "tab_audiences"
 
         if data.get("audiencefile") and "upload_audiences_creation" in data:
@@ -153,6 +155,8 @@ class CourseStudentListPage(INGIniousAdminPage):
                 message = _("Unknown role: ") + e.args[0]
             except UsersNotFound as e:
                 message = _("User was not found: ") + ", ".join(e.args[0])
+            except EmptyDescription:
+                message = _("The audience description can not be empty.")
             msg["audiences"], error["audiences"] = message, True
         return active_tab
 
