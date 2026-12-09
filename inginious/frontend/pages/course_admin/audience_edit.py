@@ -13,8 +13,8 @@ from bson.objectid import ObjectId
 
 from inginious.frontend.pages.course_admin.utils import INGIniousAdminPage
 from inginious.frontend.models import Audience
-from inginious.frontend.controllers.audiences import update_audience, delete_audiences, AudienceNotFound, \
-    UsersNotFound
+from inginious.frontend.controllers.audiences import get_audience, update_audience, delete_audiences, \
+    AudienceNotFound, UsersNotFound
 
 
 class CourseEditAudience(INGIniousAdminPage):
@@ -45,8 +45,9 @@ class CourseEditAudience(INGIniousAdminPage):
             return student_list, tutor_list, users_info
 
     def display_page(self, course, audienceid, msg='', error=False):
-        audience = Audience.objects(id=audienceid, courseid=course.get_id()).first()
-        if not audience:
+        try:
+            audience = get_audience(course.get_id(), audienceid)
+        except AudienceNotFound:
             raise NotFound(description=_("This audience doesn't exist."))
 
         student_list, tutor_list, other_students, users_info = self.get_user_lists(course, audienceid)

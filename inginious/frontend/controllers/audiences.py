@@ -44,6 +44,14 @@ class UnknownField(AudienceError): pass  # args: the field
 class UnknownRole(AudienceError): pass  # args: the role
 
 
+def get_audience(courseid: str, audienceid: str) -> Audience:
+    """ Returns the audience, only if it belongs to the course """
+    audience = Audience.objects(id=audienceid, courseid=courseid).first() if ObjectId.is_valid(audienceid) else None
+    if audience is None:
+        raise AudienceNotFound([audienceid])
+    return audience
+
+
 def get_course_audiences(courseid: str) -> list[Audience]:
     """ Returns the audiences of the course, in the natural order of their description """
     return natsorted(Audience.objects(courseid=courseid), key=lambda audience: audience.description)
@@ -82,9 +90,7 @@ def get_audience_progress(courseid: str, audiences: list[Audience], taskids: lis
 
 def update_audience(courseid: str, audienceid: str, description: str, students: list[str], tutors: list[str]) -> None:
     """ Updates an audience of the course and registers its students to the course """
-    audience = Audience.objects(id=audienceid, courseid=courseid).first() if ObjectId.is_valid(audienceid) else None
-    if audience is None:
-        raise AudienceNotFound([audienceid])
+    audience = get_audience(courseid, audienceid)
     # drop duplicates, keeping the order in which the users are displayed
     students, tutors = list(dict.fromkeys(students)), list(dict.fromkeys(tutors))
     known = set(User.objects(username__in=students + tutors).distinct("username"))
