@@ -3,7 +3,7 @@
 # This file is part of INGInious. See the LICENSE and the COPYRIGHTS files for
 # more information about the licensing of this file.
 
-""" Pages that allow editing of tasks """
+""" Course administration page to edit an audience """
 
 import json
 
@@ -16,7 +16,7 @@ from inginious.frontend.controllers.audiences import get_audience, update_audien
 
 
 class CourseEditAudience(INGIniousAdminPage):
-    """ Edit a task """
+    """ Course administration page: edition of an audience """
 
     def display_page(self, course, audienceid, msg='', error=False):
         try:
@@ -31,13 +31,13 @@ class CourseEditAudience(INGIniousAdminPage):
                                users_info=users_info, audience=audience, msg=msg, error=error)
 
     def GET_AUTH(self, courseid, audienceid):  # pylint: disable=arguments-differ
-        """ Edit a audience """
+        """ Displays the audience """
         course, __ = self.get_course_and_check_rights(courseid, allow_all_staff=True)
 
         return self.display_page(course, audienceid)
 
     def POST_AUTH(self, courseid, audienceid=''):  # pylint: disable=arguments-differ
-        """ Edit a audience """
+        """ Updates the audience, or deletes it """
         course, __ = self.get_course_and_check_rights(courseid, allow_all_staff=True)
         delete = request.form.getlist("delete")
         try:
