@@ -9,7 +9,8 @@ import secrets
 
 from flask import  request, redirect, render_template, session, url_for
 
-from inginious.frontend.models import Submission, Audience, UserTask, Group,  CourseClass
+from inginious.frontend.models import Submission, UserTask, Group,  CourseClass
+from inginious.frontend.controllers.audiences import delete_course_audiences, move_course_audiences
 from inginious.frontend.courses import Course
 from inginious.frontend.pages.course_admin.utils import INGIniousAdminPage
 from inginious.frontend.user_manager import UserManager
@@ -22,7 +23,7 @@ class CourseDangerZonePage(INGIniousAdminPage):
 
     def wipe_course(self, courseid):
         CourseClass.objects(id=courseid).update(students=[])
-        Audience.objects(courseid=courseid).delete()
+        delete_course_audiences(courseid)
         Group.objects(courseid=courseid).delete()
         UserTask.objects(courseid=courseid).delete()
         for submission in Submission.objects(courseid=courseid):
@@ -62,7 +63,7 @@ class CourseDangerZonePage(INGIniousAdminPage):
         UserTask.objects(courseid=courseid, username__nin=staff).update(set__courseid=archive_course_id)
 
         Group.objects(courseid=courseid).update(set__courseid=archive_course_id)
-        Audience.objects(courseid=courseid).update(set__courseid=archive_course_id)
+        move_course_audiences(courseid, archive_course_id)
         old_course_class = CourseClass.objects(id=courseid).modify(remove=True)
 
         if old_course_class:

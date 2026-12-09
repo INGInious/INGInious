@@ -9,11 +9,12 @@ from bson import ObjectId
 from flask import Response, request, render_template
 
 from natsort import natsorted
-from inginious.frontend.models import Audience, Group, CourseClass
+from inginious.frontend.models import Group, CourseClass
 from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
-from inginious.frontend.controllers.audiences import get_course_audiences, get_audience_progress, audiences_to_csv, \
-    audiences_from_csv, import_audiences, CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound
+from inginious.frontend.controllers.audiences import get_course_audiences, get_audience_progress, create_audience, \
+    empty_course_audiences, audiences_to_csv, audiences_from_csv, import_audiences, CSVField, InvalidCSV, \
+    UnknownField, UnknownRole, UsersNotFound
 
 
 class CourseStudentListPage(INGIniousAdminPage):
@@ -112,7 +113,7 @@ class CourseStudentListPage(INGIniousAdminPage):
         if "remove_student" in data:
             try:
                 if data["type"] == "all":
-                    Audience.objects(courseid=course.get_id()).update(students=[])
+                    empty_course_audiences(course.get_id())
                     Group.objects(courseid=course.get_id()).update(students=[])
                     CourseClass.objects(id=course.get_id()).update(students=[])
                 else:
@@ -126,15 +127,9 @@ class CourseStudentListPage(INGIniousAdminPage):
                 pass
 
     def post_audiences(self, course, data, active_tab, msg, error):
-        try:
-            if 'audience' in data:
-                Audience(courseid=course.get_id(), students=[], tutors=[], description=data['audience']).save()
-                msg["audiences"] = _("New audience created.")
-                active_tab = "tab_audiences"
-
-        except:
-            msg["audiences"] = _('User returned an invalid form.')
-            error["audiences"] = True
+        if 'audience' in data:
+            create_audience(course.get_id(), data['audience'])
+            msg["audiences"] = _("New audience created.")
             active_tab = "tab_audiences"
 
         if data.get("audiencefile") and "upload_audiences_creation" in data:

@@ -13,9 +13,10 @@ import pytest
 from testcontainers.community.mongodb import MongoDbContainer
 
 from inginious.frontend.controllers.audiences import get_audience, get_course_audiences, \
-    get_course_audiences_per_student, get_audience_progress, update_audience, delete_audiences, audiences_to_csv, \
-    audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, UnknownRole, \
-    UsersNotFound
+    get_course_audiences_per_student, get_audience_progress, create_audience, update_audience, delete_audiences, \
+    remove_student_from_audiences, empty_course_audiences, delete_course_audiences, move_course_audiences, \
+    audiences_to_csv, audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, \
+    UnknownRole, UsersNotFound
 from inginious.frontend.models import Audience, CourseClass, User, UserTask
 
 
@@ -88,6 +89,42 @@ class TestGetters:
 
     def test_get_audience_progress_without_attempts(self, audiences):
         assert get_audience_progress("course", audiences[:1], ["t1"]) == {audiences[0].id: {"tried": 0, "succeeded": 0}}
+
+
+def test_create_audience():
+    audience = create_audience("course", "A")
+    assert Audience.objects.get(id=audience.id).courseid == "course"
+    assert members_by_audience("course") == {"A": ([], [])}
+
+
+class TestCourseAudiences:
+    @pytest.fixture(autouse=True)
+    def audiences(self):
+        Audience(courseid="course", description="A", students=["alice", "bob"], tutors=["carol"]).save()
+        Audience(courseid="course", description="B", students=["alice"], tutors=[]).save()
+        Audience(courseid="other", description="A", students=["alice"], tutors=[]).save()
+
+    def test_remove_student_from_audiences(self):
+        remove_student_from_audiences("course", "alice")
+        assert members_by_audience("course") == {"A": (["bob"], ["carol"]), "B": ([], [])}
+        assert members_by_audience("other") == {"A": (["alice"], [])}
+
+    def test_empty_course_audiences_keeps_the_tutors(self):
+        empty_course_audiences("course")
+        assert members_by_audience("course") == {"A": ([], ["carol"]), "B": ([], [])}
+        assert members_by_audience("other") == {"A": (["alice"], [])}
+
+    def test_delete_course_audiences(self):
+        delete_course_audiences("course")
+        assert members_by_audience("course") == {}
+        assert members_by_audience("other") == {"A": (["alice"], [])}
+
+    def test_move_course_audiences(self):
+        before = members_by_audience("course")
+        move_course_audiences("course", "archive")
+        assert members_by_audience("course") == {}
+        assert members_by_audience("archive") == before
+        assert members_by_audience("other") == {"A": (["alice"], [])}
 
 
 class TestUpdateAudience:

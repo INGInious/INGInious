@@ -25,8 +25,9 @@ from mongoengine import Q
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
-from inginious.frontend.models import User, Group, Audience, CourseClass, UserTask, Submission
+from inginious.frontend.models import User, Group, CourseClass, UserTask, Submission
 from inginious.common.exceptions import UserDataValidationException
+from inginious.frontend.controllers.audiences import remove_student_from_audiences
 
 class AuthInvalidInputException(Exception):
     pass
@@ -686,8 +687,7 @@ class UserManager:
         if username is None:
             username = session.username
 
-        # If user doesn't belong to a group, will ensure correct deletion
-        Audience.objects(courseid=course_id, students=username).update(pull__students=username)
+        remove_student_from_audiences(course_id, username)
 
         # If user doesn't belong to a group, will ensure correct deletion
         Group.objects(courseid=course_id, students=username).update(pull__students=username)

@@ -88,6 +88,11 @@ def get_audience_progress(courseid: str, audiences: list[Audience], taskids: lis
     return progress
 
 
+def create_audience(courseid: str, description: str) -> Audience:
+    """ Creates an empty audience in the course """
+    return Audience(courseid=courseid, description=description, students=[], tutors=[]).save()
+
+
 def update_audience(courseid: str, audienceid: str, description: str, students: list[str], tutors: list[str]) -> None:
     """ Updates an audience of the course and registers its students to the course """
     audience = get_audience(courseid, audienceid)
@@ -112,6 +117,24 @@ def delete_audiences(courseid: str, audienceids: list[str]) -> None:
     if missing:
         raise AudienceNotFound(missing)
     Audience.objects(courseid=courseid, id__in=valid_ids).delete()
+
+
+def remove_student_from_audiences(courseid: str, username: str) -> None:
+    """ Removes the student from the audiences of the course """
+    Audience.objects(courseid=courseid, students=username).update(pull__students=username)
+
+
+def empty_course_audiences(courseid: str) -> None:
+    """ Removes all the students from the audiences of the course, keeping the audiences and their tutors """
+    Audience.objects(courseid=courseid).update(students=[])
+
+
+def delete_course_audiences(courseid: str) -> None:
+    Audience.objects(courseid=courseid).delete()
+
+
+def move_course_audiences(courseid: str, new_courseid: str) -> None:
+    Audience.objects(courseid=courseid).update(set__courseid=new_courseid)
 
 
 def audiences_to_csv(courseid: str, field: CSVField) -> str:
