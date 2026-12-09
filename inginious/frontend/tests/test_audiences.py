@@ -14,10 +14,9 @@ from testcontainers.community.mongodb import MongoDbContainer
 
 from inginious.frontend.controllers.audiences import get_audience, get_course_audiences, \
     get_course_audiences_per_student, get_tutored_audiences, get_audiences_students, get_audience_progress, \
-    create_audience, update_audience, delete_audience, \
-    remove_student_from_audiences, empty_course_audiences, delete_course_audiences, move_course_audiences, \
-    audiences_to_csv, audiences_from_csv, import_audiences, CSVField, AudienceNotFound, InvalidCSV, UnknownField, \
-    UnknownRole, UsersNotFound, DuplicateDescription
+    create_audience, update_audience, delete_audience, remove_student_from_audiences, empty_course_audiences, \
+    delete_course_audiences, move_course_audiences, replace_course_audiences, audiences_to_csv, audiences_from_csv, \
+    CSVField, AudienceNotFound, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription
 from inginious.frontend.models import Audience, CourseClass, User, UserTask
 
 
@@ -286,32 +285,33 @@ class TestAudiencesFromCsv:
         assert error.value.args == (["nobody", "alice", "ghost@example.com"],)
 
 
-class TestImportAudiences:
+class TestReplaceCourseAudiences:
     def test_replaces_the_course_audiences(self):
         Audience(courseid="course", description="Old", students=["alice"], tutors=[]).save()
-        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\ncarol,username,tutor,A\n"))
+        replace_course_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"
+                                                                    "carol,username,tutor,A\n"))
         assert members_by_audience("course") == {"A": (["bob"], ["carol"])}
 
     def test_keeps_the_id_of_an_audience_with_the_same_description(self):
         kept = Audience(courseid="course", description="A", students=["alice"], tutors=[]).save()
-        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
+        replace_course_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
         assert Audience.objects.get(courseid="course", description="A").id == kept.id
         assert members_by_audience("course") == {"A": (["bob"], [])}
 
     def test_leaves_other_courses_untouched(self):
         Audience(courseid="other", description="A", students=["alice"], tutors=[]).save()
-        import_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
+        replace_course_audiences("course", audiences_from_csv("course", "bob,username,student,A\n"))
         assert members_by_audience("other") == {"A": (["alice"], [])}
 
     def test_registers_the_students_to_the_course(self):
-        import_audiences("course", audiences_from_csv("course", "alice,username,student,A\n"
+        replace_course_audiences("course", audiences_from_csv("course", "alice,username,student,A\n"
                                                             "alice,username,student,B\n"
                                                             "carol,username,tutor,A\n"))
         assert sorted(CourseClass.objects.get(id="course").students) == ["alice", "zed"]
 
     def test_empty_import_deletes_all_the_course_audiences(self):
         Audience(courseid="course", description="A", students=["alice"], tutors=[]).save()
-        import_audiences("course", [])
+        replace_course_audiences("course", [])
         assert members_by_audience("course") == {}
 
 
@@ -348,5 +348,5 @@ class TestAudiencesToCsv:
     @pytest.mark.parametrize("field", list(CSVField))
     def test_round_trip(self, field):
         before = members_by_audience("course")
-        import_audiences("course", audiences_from_csv("course", audiences_to_csv("course", field)))
+        replace_course_audiences("course", audiences_from_csv("course", audiences_to_csv("course", field)))
         assert members_by_audience("course") == before

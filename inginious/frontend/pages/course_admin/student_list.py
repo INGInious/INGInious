@@ -13,7 +13,7 @@ from inginious.frontend.models import Group, CourseClass
 from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
 from inginious.frontend.controllers.audiences import get_course_audiences, get_audience_progress, create_audience, \
-    empty_course_audiences, audiences_to_csv, audiences_from_csv, import_audiences, CSVField, InvalidCSV, \
+    empty_course_audiences, audiences_to_csv, audiences_from_csv, replace_course_audiences, CSVField, InvalidCSV, \
     UnknownField, UnknownRole, UsersNotFound, DuplicateDescription
 
 
@@ -140,7 +140,8 @@ class CourseStudentListPage(INGIniousAdminPage):
             active_tab = "tab_audiences"
             courseid = course.get_id()
             try:
-                import_audiences(courseid, audiences_from_csv(courseid, data["audiencefile"].read().decode("utf-8-sig")))
+                audiences = audiences_from_csv(courseid, data["audiencefile"].read().decode("utf-8-sig"))
+                replace_course_audiences(courseid, audiences)
                 return active_tab
             except UnicodeDecodeError:
                 message = _('An error occurred while parsing the data.')

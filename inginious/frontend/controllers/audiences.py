@@ -205,7 +205,7 @@ def audiences_from_csv(courseid: str, csv_content: str) -> list[Audience]:
     return list(audiences.values())
 
 
-def import_audiences(courseid: str, audiences: list[Audience]) -> None:
+def replace_course_audiences(courseid: str, audiences: list[Audience]) -> None:
     """ Replaces the audiences of the course and registers their students to the course.
         An audience keeps its id if its description is unchanged: groups refer to audiences by id. """
     existing = {audience.description: audience.id for audience in Audience.objects(courseid=courseid)}
