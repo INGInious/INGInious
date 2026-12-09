@@ -31,7 +31,10 @@ class CourseSubmissionsPage(INGIniousSubmissionsAdminPage):
             if submission is None:
                 raise NotFound(description=_("This submission doesn't exist."))
 
-            self.submission_manager.replay_job(course, course.get_task(submission["taskid"]), submission, course.get_task_dispenser())
+            try:
+                self.submission_manager.replay_job(course, course.get_task(submission["taskid"]), submission, course.get_task_dispenser())
+            except Exception as e:
+                return Response(response=json.dumps({"status": "error", "text": str(e)}), content_type='application/json')
             return Response(response=json.dumps({"status": "waiting"}), content_type='application/json')
 
         elif "csv" in user_input or "download" in user_input or "replay" in user_input:
@@ -64,9 +67,12 @@ class CourseSubmissionsPage(INGIniousSubmissionsAdminPage):
                     raise Forbidden(description=_("You don't have admin rights on this course."))
 
                 tasks = course.get_tasks()
-                for submission in data:
-                    self.submission_manager.replay_job(course, tasks[submission["taskid"]], submission, course.get_task_dispenser())
-                msgs.append(_("{0} selected submissions were set for replay.").format(str(len(data))))
+                try:
+                    for submission in data:
+                        self.submission_manager.replay_job(course, tasks[submission["taskid"]], submission, course.get_task_dispenser())
+                    msgs.append(_("{0} selected submissions were set for replay.").format(str(len(data))))
+                except Exception as e:
+                    msgs.append(str(e))
                 return self.page(course, params, msgs=msgs)
 
         elif "page" in user_input:

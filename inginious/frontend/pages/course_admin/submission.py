@@ -41,7 +41,10 @@ class SubmissionPage(INGIniousAdminPage):
 
         webinput = request.form
         if "replay" in webinput and is_admin:
-            self.submission_manager.replay_job(course, task, submission, course.get_task_dispenser())
+            try:
+                self.submission_manager.replay_job(course, task, submission, course.get_task_dispenser())
+            except Exception as e:
+                return self.page(course, task, submission, str(e))
         elif "replay-copy" in webinput:  # Authorized for tutors
             self.submission_manager.replay_job(course, task, submission, course.get_task_dispenser(), True)
             return redirect(url_for("taskpage", courseid=course.get_id(), taskid=task.get_id()))
@@ -51,7 +54,7 @@ class SubmissionPage(INGIniousAdminPage):
 
         return self.page(course, task, submission)
 
-    def page(self, course, task, submission):
+    def page(self, course, task, submission, error=None):
         """ Get all data and display the page """
         submission = self.submission_manager.get_feedback_from_submission(submission, show_everything=True)
 
@@ -72,5 +75,5 @@ class SubmissionPage(INGIniousAdminPage):
         })
 
         return render_template("course_admin/submission.html", course=course, task=task,
-                                           submission=submission, to_display=to_display.values(),
+                                           submission=submission, to_display=to_display.values(), error=error,
                                            pdict={problem.get_id(): problem.get_type() for problem in task.get_problems()})

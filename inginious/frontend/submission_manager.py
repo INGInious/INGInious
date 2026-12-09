@@ -24,6 +24,7 @@ from inginious.common.base import id_checker
 from inginious.frontend.parsable_text import ParsableText
 from inginious.frontend.plugins import plugin_manager
 from inginious.frontend.models import UserTask, User, Submission, Group, Audience
+from inginious.frontend.task_dispensers.null import NullTaskDispenser
 
 
 def _validate_list(list_of_ids):
@@ -155,6 +156,10 @@ class WebAppSubmissionManager:
         """
         if not session.loggedin:
             raise Exception("A user must be logged in to submit an object")
+
+        # Replaying in place would recompute student grades with the null dispenser settings
+        if not copy and isinstance(task_dispenser, NullTaskDispenser):
+            raise Exception(_("Submissions cannot be replayed while the task dispenser of this course cannot be loaded."))
 
         inputdata = submission.get_input()
         username = session.username
