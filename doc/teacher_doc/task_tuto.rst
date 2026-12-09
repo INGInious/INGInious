@@ -5,7 +5,7 @@ In this document we will describe how to create a simple task, that checks that 
 
 .. note::
 
-    Demonstration tasks are made available for download on the `INGInious-demo-tasks repository <https://github.com/INGInious/demo-tasks>`_. They
+    Demonstration tasks are made available for download on the `INGInious tutorial repository <https://github.com/INGInious/tutorial>`_. They
     can also be downloaded and installed automatically via the :ref:`inginious-install` script. You can also download courses examples on the marketplace page which allows to easily import courses files. The list of these open source courses is also available on the `INGInious-courses repository <https://github.com/INGInious/courses>`_
 	
 
