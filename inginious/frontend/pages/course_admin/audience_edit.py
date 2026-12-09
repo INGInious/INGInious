@@ -12,7 +12,9 @@ from werkzeug.exceptions import NotFound
 from bson.objectid import ObjectId
 
 from inginious.frontend.pages.course_admin.utils import INGIniousAdminPage
-from inginious.frontend.models import User, Audience
+from inginious.frontend.models import Audience
+from inginious.frontend.controllers.audiences import update_audience, delete_audiences, AudienceNotFound, \
+    UsersNotFound
 
 
 class CourseEditAudience(INGIniousAdminPage):
@@ -61,47 +63,24 @@ class CourseEditAudience(INGIniousAdminPage):
     def POST_AUTH(self, courseid, audienceid=''):  # pylint: disable=arguments-differ
         """ Edit a audience """
         course, __ = self.get_course_and_check_rights(courseid, allow_all_staff=True)
-        msg=''
-        error = False
-
-        data = request.form.copy()
-        data["delete"] = request.form.getlist("delete")
-        data["tutors"] = request.form.getlist("tutors")
-
-        if len(data["delete"]):
-
-            for classid in data["delete"]:
-                # Get the audience
-                audience = Audience.objects(id=classid, courseid=course.get_id()).first()
-
-                if audience is None:
-                    msg = _("Audience with id {} not found.").format(classid)
-                    error = True
-                else:
-                    audience.delete()
-                    msg = _("Audience updated.")
-
-            if audienceid and audienceid in data["delete"]:
-                return redirect(url_for("coursestudentlistpage", courseid=courseid, audiences=""))
-        else:
-            audiences_dict = json.loads(data["audiences"])
-            student_list = self.user_manager.get_course_registered_users(course, False)
-            for username in audiences_dict[0]["students"]:
-                userdata = User.objects(username=username).first()
-                if userdata is None:
-                    msg = _("User not found : {}".format(username))
-                    error = True
-                    # Display the page
-                    return self.display_page(course, audienceid, msg, error)
-                elif username not in student_list:
-                    self.user_manager.course_register_user(course, username, force=True)
-
-            Audience.objects(id=audiences_dict[0]["_id"], courseid=course.get_id()).update(
-                students=audiences_dict[0]["students"],
-                tutors=audiences_dict[0]["tutors"],
-                description=str(audiences_dict[0]["description"])
-            )
-            msg = _("Audience updated.")
-
-        # Display the page
+        delete = request.form.getlist("delete")
+        try:
+            if delete:
+                delete_audiences(courseid, delete)
+                if audienceid in delete:
+                    return redirect(url_for("coursestudentlistpage", courseid=courseid, audiences=""))
+            else:
+                try:
+                    audience = json.loads(request.form["audiences"])[0]
+                    description = str(audience["description"])
+                    students = [str(student) for student in audience["students"]]
+                    tutors = [str(tutor) for tutor in audience["tutors"]]
+                except (ValueError, KeyError, IndexError, TypeError):
+                    return self.display_page(course, audienceid, _("User returned an invalid form."), True)
+                update_audience(courseid, audienceid, description, students, tutors)
+            msg, error = _("Audience updated."), False
+        except AudienceNotFound as e:
+            msg, error = _("Audience with id {} not found.").format(", ".join(e.args[0])), True
+        except UsersNotFound as e:
+            msg, error = _("User not found : {}").format(", ".join(e.args[0])), True
         return self.display_page(course, audienceid, msg, error)

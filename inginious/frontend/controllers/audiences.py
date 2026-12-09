@@ -33,14 +33,15 @@ class Role(StrEnum):
     TUTOR = "tutor"
 
 
-class AudienceImportError(Exception):
-    """ Base class of the errors raised on a malformed CSV. Pages translate them into messages. """
+class AudienceError(Exception):
+    """ Base class of the errors raised by the audiences controller. Pages translate them into messages. """
 
 
-class InvalidCSV(AudienceImportError): pass
-class UnknownField(AudienceImportError): pass  # args: the field
-class UnknownRole(AudienceImportError): pass  # args: the role
-class UsersNotFound(AudienceImportError): pass  # args: the list of the user ids not found
+class AudienceNotFound(AudienceError): pass  # args: the list of the audience ids not found in the course
+class UsersNotFound(AudienceError): pass  # args: the list of the user ids not found
+class InvalidCSV(AudienceError): pass
+class UnknownField(AudienceError): pass  # args: the field
+class UnknownRole(AudienceError): pass  # args: the role
 
 
 def get_course_audiences(courseid: str) -> list[Audience]:
@@ -77,6 +78,34 @@ def get_audience_progress(courseid: str, audiences: list[Audience], taskids: lis
         ])
         progress[audience.id] = next(data, {"tried": 0, "succeeded": 0})
     return progress
+
+
+def update_audience(courseid: str, audienceid: str, description: str, students: list[str], tutors: list[str]) -> None:
+    """ Updates an audience of the course and registers its students to the course """
+    audience = Audience.objects(id=audienceid, courseid=courseid).first() if ObjectId.is_valid(audienceid) else None
+    if audience is None:
+        raise AudienceNotFound([audienceid])
+    # drop duplicates, keeping the order in which the users are displayed
+    students, tutors = list(dict.fromkeys(students)), list(dict.fromkeys(tutors))
+    known = set(User.objects(username__in=students + tutors).distinct("username"))
+    missing = [username for username in dict.fromkeys(students + tutors) if username not in known]
+    if missing:
+        raise UsersNotFound(missing)
+
+    audience.description, audience.students, audience.tutors = description, students, tutors
+    audience.save()
+    CourseClass.objects(id=courseid).update(add_to_set__students=students, upsert=True)
+
+
+def delete_audiences(courseid: str, audienceids: list[str]) -> None:
+    """ Deletes audiences of the course. Nothing is deleted if one of them is not an audience of the course. """
+    valid_ids = [ObjectId(audienceid) for audienceid in audienceids if ObjectId.is_valid(audienceid)]
+    existing = set(Audience.objects(courseid=courseid, id__in=valid_ids).scalar("id"))
+    missing = [audienceid for audienceid in audienceids
+               if not ObjectId.is_valid(audienceid) or ObjectId(audienceid) not in existing]
+    if missing:
+        raise AudienceNotFound(missing)
+    Audience.objects(courseid=courseid, id__in=valid_ids).delete()
 
 
 def audiences_to_csv(courseid: str, field: CSVField) -> str:
@@ -139,4 +168,4 @@ def import_audiences(courseid: str, audiences: list[Audience]) -> None:
         audience.save()
     Audience.objects(id__in=list(existing.values())).delete()
     CourseClass.objects(id=courseid).update(
-        add_to_set__students=[student for audience in audiences for student in audience.students])
+        add_to_set__students=[student for audience in audiences for student in audience.students], upsert=True)
