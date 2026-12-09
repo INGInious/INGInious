@@ -22,6 +22,7 @@ from natsort import natsorted
 
 from inginious.frontend.models import Audience, User, CourseClass, UserTask
 
+
 class CSVField(StrEnum):
     """ How a user is identified in the CSV """
     USERNAME = "username"
@@ -77,7 +78,8 @@ def get_course_audiences_per_student(courseid: str) -> dict[str, list[Audience]]
     return audiences_per_student
 
 
-def get_audience_progress(courseid: str, audiences: list[Audience], taskids: list[str]) -> dict[ObjectId, dict[str, int]]:
+def get_audience_progress(courseid: str, audiences: list[Audience],
+                          taskids: list[str]) -> dict[ObjectId, dict[str, int]]:
     """ Returns, for each audience id, the number of tasks among taskids that at least one of its students
         "tried" and "succeeded" """
     progress = {}
@@ -141,10 +143,12 @@ def empty_course_audiences(courseid: str) -> None:
 
 
 def delete_course_audiences(courseid: str) -> None:
+    """ Deletes all the audiences of the course """
     Audience.objects(courseid=courseid).delete()
 
 
 def move_course_audiences(courseid: str, new_courseid: str) -> None:
+    """ Moves all the audiences of the course to another course, keeping their ids """
     Audience.objects(courseid=courseid).update(set__courseid=new_courseid)
 
 
@@ -206,6 +210,6 @@ def import_audiences(courseid: str, audiences: list[Audience]) -> None:
     for audience in audiences:
         audience.id = existing.pop(audience.description, None)
         audience.save()
-    Audience.objects(id__in=list(existing.values())).delete()
+    Audience.objects(courseid=courseid, id__in=list(existing.values())).delete()
     CourseClass.objects(id=courseid).update(
         add_to_set__students=[student for audience in audiences for student in audience.students], upsert=True)
