@@ -15,22 +15,14 @@ from pylti1p3.tool_config import ToolConfDict
 from pylti1p3.exception import LtiServiceException
 
 from inginious.frontend.lti import LTIScorePublisher
-from inginious.frontend.courses import Course
 from inginious.frontend.models import LTIGrade, LaunchData
 
 
 def lti_keyset_hash(issuer: str, client_id: str) -> str:
     return hashlib.md5((issuer + client_id).encode('utf-8')).digest().hex()
 
-def lti_tool(course_config, global_config) -> ToolConfDict:
+def lti_tool(lti_config) -> ToolConfDict:
     """ LTI Tool object. """
-
-    # Merge course with global config
-    lti_config = course_config.copy()
-    for iss, cfgs in global_config.items():
-        lti_config.setdefault(iss, [])
-        lti_config[iss] += cfgs
-
     lti_tool = ToolConfDict(lti_config)
     for iss in lti_config:
         for client_config in lti_config[iss]:
@@ -78,18 +70,15 @@ class MongoLTI13LaunchDataStorage(LaunchDataStorage):
 
 class LTIGradeManager(LTIScorePublisher):
 
-    def __init__(self, user_manager, global_config):
+    def __init__(self, user_manager, lti_config):
         self._logger = logging.getLogger("inginious.webapp.lti1_3.grade_manager")
-        self._global_config = global_config
+        self._lti_config = lti_config
         super(LTIGradeManager, self).__init__("1.3", user_manager)
 
     def process(self, mongo_entry : LTIGrade, grade):
-        courseid, taskid, message_launch_id = (mongo_entry.courseid, mongo_entry.taskid, mongo_entry.message_launch_id)
-
         try:
-            course = Course.get(courseid)
-            tool_config = lti_tool(course.lti_config(), self._global_config)
-            launch = LaunchData.objects.get(id=message_launch_id)
+            tool_config = lti_tool(self._lti_config)
+            launch = LaunchData.objects.get(id=mongo_entry.message_launch_id)
             message_launch = FlaskMessageLaunch.from_cache(launch.launch_id, request=None, tool_config=tool_config, launch_data_storage=MongoLTI13LaunchDataStorage())
             launch_data = message_launch.get_launch_data()
             ags = message_launch.get_ags()

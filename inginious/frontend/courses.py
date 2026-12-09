@@ -83,7 +83,6 @@ class Course(object):
             self._archive_date = datetime.fromisoformat(self._content["archive_date"]).astimezone() if "archive_date" in self._content else None
             self._lti_url = self._content.get('lti_url', '')
             self._lti_keys = self._content.get('lti_keys', {})
-            self._lti_config = self._content.get('lti_config', {})
             self._lti_secrets = self._content.get('lti_secrets', {})
             self._lti_send_back_grade = self._content.get('lti_send_back_grade', False)
             self._tags = {key: Tag(key, tag_dict, self.gettext) for key, tag_dict in self._content.get("tags", {}).items()}
@@ -105,7 +104,6 @@ class Course(object):
         else:
             self._lti_keys = {}
             self._lti_secrets = {}
-            self._lti_config = {}
             self._lti_url = ''
             self._lti_send_back_grade = False
 
@@ -220,10 +218,6 @@ class Course(object):
     def lti_keys(self):
         """ {name: key} for the LTI customers """
         return self._lti_keys if self._is_lti else {}
-
-    def lti_config(self):
-        """ LTI Tool config dictionary. Specs are at https://github.com/dmitry-viskov/pylti1.3/blob/master/README.rst?plain=1#L70-L98 """
-        return self._lti_config if self._is_lti else {}
 
     def lti_secrets(self):
         """ {deployment: secret} for the LTI 1.3 consumers """
