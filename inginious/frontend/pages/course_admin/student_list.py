@@ -2,19 +2,19 @@
 #
 # This file is part of INGInious. See the LICENSE and the COPYRIGHTS files for
 # more information about the licensing of this file.
-import io
-import csv
 import json
 import yaml
 
 from bson import ObjectId
 from flask import Response, request, render_template
-from io import StringIO
 
 from natsort import natsorted
-from inginious.frontend.models import Audience, User, Group, CourseClass
+from inginious.frontend.models import Group, CourseClass
 from inginious.common import custom_yaml
 from inginious.frontend.pages.course_admin.utils import make_csv, INGIniousAdminPage
+from inginious.frontend.controllers.audiences import get_course_audiences, get_course_audiences_progress, \
+    create_audience, empty_course_audiences, replace_course_audiences, audiences_to_csv, audiences_from_csv, \
+    CSVField, InvalidCSV, UnknownField, UnknownRole, UsersNotFound, DuplicateDescription, EmptyDescription
 
 
 class CourseStudentListPage(INGIniousAdminPage):
@@ -23,21 +23,9 @@ class CourseStudentListPage(INGIniousAdminPage):
     def GET_AUTH(self, courseid):  # pylint: disable=arguments-differ
         """ GET request """
         course, __ = self.get_course_and_check_rights(courseid)
-        if "preferred_field" in request.args and request.args["preferred_field"] in ['username', 'email']:
-            preferred_field = request.args["preferred_field"]
-            audiences = []
-            si = StringIO()
-            cw = csv.writer(si)
-            for audience in self.user_manager.get_course_audiences(course):
-                for student in audience["students"]:
-                    field_value = self.get_requested_field_user_info(student, preferred_field)
-                    audiences.append([field_value, preferred_field, "student", audience["description"]])
-                for tutor in audience["tutors"]:
-                    field_value = self.get_requested_field_user_info(tutor, preferred_field)
-                    audiences.append([field_value, preferred_field, "tutor", audience["description"]])
-            cw.writerows(audiences)
-
-            response = Response(response=si.getvalue(), content_type='text/csv')
+        if request.args.get("preferred_field") in list(CSVField):
+            csv_content = audiences_to_csv(courseid, CSVField(request.args["preferred_field"]))
+            response = Response(response=csv_content, content_type='text/csv')
             response.headers['Content-Disposition'] = 'attachment; filename="audiences.csv"'
             return response
 
@@ -86,8 +74,8 @@ class CourseStudentListPage(INGIniousAdminPage):
         user_progress = self.user_manager.get_course_caches(student_list + staff_list, course)
 
         # Audiences and audience progress
-        audiences = self.user_manager.get_course_audiences(course)
-        audience_progress = self.user_manager.get_audience_progress(audiences, course)
+        audiences = get_course_audiences(course.get_id())
+        audience_progress = get_course_audiences_progress(course.get_id(), course.get_readable_tasks())
 
         if "csv_audiences" in request.args:
             retval = {audience.id: audience.to_mongo() for audience in audiences}
@@ -125,7 +113,7 @@ class CourseStudentListPage(INGIniousAdminPage):
         if "remove_student" in data:
             try:
                 if data["type"] == "all":
-                    Audience.objects(courseid=course.get_id()).update(students=[])
+                    empty_course_audiences(course.get_id())
                     Group.objects(courseid=course.get_id()).update(students=[])
                     CourseClass.objects(id=course.get_id()).update(students=[])
                 else:
@@ -139,116 +127,44 @@ class CourseStudentListPage(INGIniousAdminPage):
                 pass
 
     def post_audiences(self, course, data, active_tab, msg, error):
-        try:
-            if 'audience' in data:
-                Audience(courseid=course.get_id(), students=[], tutors=[], description=data['audience']).save()
+        if 'audience' in data:
+            try:
+                create_audience(course.get_id(), data['audience'])
                 msg["audiences"] = _("New audience created.")
-                active_tab = "tab_audiences"
-
-        except:
-            msg["audiences"] = _('User returned an invalid form.')
-            error["audiences"] = True
+            except DuplicateDescription as e:
+                msg["audiences"] = _("An audience named {} already exists.").format(e.args[0])
+                error["audiences"] = True
+            except EmptyDescription:
+                msg["audiences"], error["audiences"] = _("The audience description can not be empty."), True
             active_tab = "tab_audiences"
 
-        try:
-            if "audiencefile" in data and 'upload_audiences_creation' in data:
-                # get the Werkzeug datastructures.FileStorage object.
-                # The stream of this object is the stream body of the uploaded file.
-                # Furthermore, FileStorage.stream seems to inherit ʻio.BufferedIOBase`, so this stream should be boiled.
-                # As reader return an iterator and that we iterate twice, it is faster to cast into a list.
-                csv_data = list(csv.reader(io.TextIOWrapper(data["audiencefile"], encoding='utf-8')))
-                # Define used variables.
-                students_per_audience = {}
-                tutors_per_audience = {}
-                course_students = []
-                course_tutors = []
-                audiences = []
-                # Check correctness of CSV structure.
-                for line in csv_data:
-                    if len(line) != 4:
-                        msg["audiences"] = _("File wrongly formatted.")
-                        error["audiences"] = True
-                if "audiences" not in error or not error["audiences"]:
-                    stud_list = self.user_manager.get_course_registered_users(course, False)
-                    courseid = course.get_id()
-                    # Fully remove previous audiences.
-                    Audience.objects(courseid=courseid).delete()
-                    # read datas from CSV.
-                    for user_id, field, role, description in csv_data:
-                        user_id = user_id.strip()
-                        field = field.strip()
-                        role = role.strip()
-                        if description != "":
-                            description = description.strip()
-                        if field not in ["username", "email"]:
-                            msg["audiences"] = _("Field was not recognized: ") + field
-                            error["audiences"] = True
-                            continue
-                        if role not in ["student", "tutor"]:
-                            msg["audiences"] = _("Unknown role: ") + role
-                            error["audiences"] = True
-                            continue
-                        user = User.objects(**{field: user_id}).first()
-                        if user is not None:
-                            user_id = user["username"]
-                        else:
-                            msg["audiences"] = _("User was not found: ") + user_id
-                            error["audiences"] = True
-                            continue
-                        # prepare datas to avoid multiple request to database.
-                        if role == "student":
-                            students_per_audience.setdefault(description, []).append(user_id)
-                            course_students.append(user_id)
-                        else:
-                            tutors_per_audience.setdefault(description, []).append(user_id)
-                            course_tutors.append(user_id)
-                    # Creation of audiences.
-                    if len(students_per_audience) > 0:
-                        for key, value in students_per_audience.items():
-                            audiences.append({"description": key, "courseid": courseid,
-                                              "students": value,
-                                              "tutors": tutors_per_audience[key] if key in tutors_per_audience else []})
-                    else:
-                        for key, value in tutors_per_audience.items():
-                            audiences.append({"description": key, "courseid": courseid,
-                                              "students": [],
-                                              "tutors": value})
-
-                    # update list of students and tutors of the course.
-                    new_students = list(set(stud_list).union(set(course_students)))
-                    CourseClass.objects(id=courseid).update(students=new_students)
-
-                    # this is done to avoid removing the audience id and impact the group audience filter.
-                    for audience in audiences:
-                        existing_audience = Audience.objects(
-                            courseid=courseid, description=audience["description"]
-                        ).first()
-                        if not existing_audience:
-                            Audience(**audience).save()
-                        else:
-                            existing_audience.students = audience["students"]
-                            existing_audience.tutors = audience["tutors"]
-                            existing_audience.save()
-
-                active_tab = "tab_audiences"
-        except Exception as e:
-            msg["audiences"] = _('An error occurred while parsing the data.')
-            error["audiences"] = True
+        if data.get("audiencefile") and "upload_audiences_creation" in data:
             active_tab = "tab_audiences"
+            courseid = course.get_id()
+            try:
+                audiences = audiences_from_csv(courseid, data["audiencefile"].read().decode("utf-8-sig"))
+                replace_course_audiences(courseid, audiences)
+                return active_tab
+            except UnicodeDecodeError:
+                message = _('An error occurred while parsing the data.')
+            except InvalidCSV:
+                message = _("File wrongly formatted.")
+            except UnknownField as e:
+                message = _("Field was not recognized: ") + e.args[0]
+            except UnknownRole as e:
+                message = _("Unknown role: ") + e.args[0]
+            except UsersNotFound as e:
+                message = _("User was not found: ") + ", ".join(e.args[0])
+            except EmptyDescription:
+                message = _("The audience description can not be empty.")
+            msg["audiences"], error["audiences"] = message, True
         return active_tab
-
-    def get_requested_field_user_info(self, username, preferred_field):
-        if preferred_field != "username":
-            # query user
-            username = User.objects.get(username=username)[preferred_field]
-
-        return username
 
     def post_groups(self, course, data, active_tab, msg, error):
         if course.is_lti():
             return active_tab
 
-        audience_list = self.user_manager.get_course_audiences(course)
+        audience_list = get_course_audiences(course.get_id())
         audience_students = {}
         for audience in audience_list:
             for stud in audience["students"]:
