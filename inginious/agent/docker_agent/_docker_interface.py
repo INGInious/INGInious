@@ -168,7 +168,7 @@ class DockerInterface(object):  # pragma: no cover
         return response.id
 
     def create_container_student(self, runtime: str, image: str, mem_limit, student_path,
-                                 sockets_path, socket_id, systemfiles_path, course_common_student_path,
+                                 sockets_path, socket_id, course_common_student_path,
                                  fd_limit, share_network_of_container: str=None, ports=None):
         """
         Creates a student container
@@ -179,7 +179,6 @@ class DockerInterface(object):  # pragma: no cover
         :param student_path: path to the task directory that will be mounted in the container
         :param sockets_path: path to the parent container sockets
         :param socket_id: id of the socket that will be mounted in the container
-        :param systemfiles_path: path to the systemfiles folder containing files that can override partially some defined system files
         :param course_common_student_path:
         :param share_network_of_container: (deprecated) if a container id is given, the new container will share its
                                            network stack.
@@ -188,7 +187,6 @@ class DockerInterface(object):  # pragma: no cover
         """
         student_path = os.path.abspath(student_path)
         parent_socket_path = os.path.abspath(os.path.join(sockets_path, str(socket_id) + ".sock"))
-        systemfiles_path = os.path.abspath(systemfiles_path)
         course_common_student_path = os.path.abspath(course_common_student_path)
         secured_scripts_path = student_path+"/scripts"
 
@@ -220,7 +218,6 @@ class DockerInterface(object):  # pragma: no cover
                 student_path: {'bind': '/task/student', 'mode': 'Z'},
                 secured_scripts_path: {'bind': '/task/student/scripts', 'mode': 'Z'},
                 parent_socket_path: {'bind': '/__parent.sock', 'mode': 'Z'},
-                systemfiles_path: {'bind': '/task/systemfiles', 'mode': 'ro,Z'},
                 course_common_student_path: {'bind': '/course/common/student', 'mode': 'ro,Z'}
             },
             runtime=runtime,
