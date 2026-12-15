@@ -160,7 +160,7 @@ class ContestScoreboard(INGIniousAuthPage):
         end = datetime.fromisoformat(contest_data['end']).astimezone()
         blackout = end - timedelta(hours=contest_data['blackout'])
 
-        users = self.user_manager.get_course_registered_users(course)
+        users = self.user_manager.get_course_registered_users(course, with_admins=False)
         tasks = list(course.get_tasks().keys())
 
         db_results = Submission.objects(
