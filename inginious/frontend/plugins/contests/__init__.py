@@ -161,10 +161,11 @@ class ContestScoreboard(INGIniousAuthPage):
         blackout = end - timedelta(hours=contest_data['blackout'])
 
         users = self.user_manager.get_course_registered_users(course, with_admins=False)
-        tasks = list(course.get_tasks().keys())
+        tasks = list(task_dispenser.get_ordered_tasks().keys())
 
         db_results = Submission.objects(
-            username__in=users, courseid=courseid, submitted_on__gte=start, submitted_on__lt=blackout, status="done"
+            username__in=users, courseid=courseid, taskid__in=tasks,
+            submitted_on__gte=start, submitted_on__lt=blackout, status="done"
         ).only("username", "id", "taskid", "result", "submitted_on").order_by("submitted_on")
 
         task_status = {taskid: {"status": "NA", "tries": 0} for taskid in tasks}
@@ -175,8 +176,6 @@ class ContestScoreboard(INGIniousAuthPage):
         task_succeeded = {taskid: False for taskid in tasks}
         for submission in db_results:
             for username in submission["username"]:
-                if submission['taskid'] not in tasks:
-                    continue
                 if username not in users:
                     continue
                 status = results[username]["tasks"][submission['taskid']]
