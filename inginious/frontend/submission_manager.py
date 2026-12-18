@@ -17,13 +17,13 @@ from typing import Dict, List, Optional
 from datetime import datetime, timezone
 from pymongo.errors import DocumentTooLarge
 from werkzeug.exceptions import Forbidden
-from bson.objectid import ObjectId
 
 from inginious.common import custom_yaml
 from inginious.common.base import id_checker
+from inginious.frontend.controllers.audiences import get_course_audiences_per_student, get_audiences_students
 from inginious.frontend.parsable_text import ParsableText
 from inginious.frontend.plugins import plugin_manager
-from inginious.frontend.models import UserTask, User, Submission, Group, Audience
+from inginious.frontend.models import UserTask, User, Submission, Group
 
 
 def _validate_list(list_of_ids):
@@ -269,10 +269,7 @@ class WebAppSubmissionManager:
             _validate_list(only_users)
             base_filter["username__in"] = only_users
         elif only_audiences:
-            list_audience_id = [ObjectId(o) for o in only_audiences]
-            students = set()
-            for audience in Audience.objects(id__in=list_audience_id):
-                students.update(audience["students"])
+            students = set(get_audiences_students(course.get_id(), only_audiences))
             if only_users:  # do the intersection
                 _validate_list(only_users)
                 students.intersection_update(only_users)
@@ -670,7 +667,7 @@ class WebAppSubmissionManager:
         """
 
         if "audience" in sub_folders:
-            student_audiences = self._user_manager.get_course_audiences_per_student(course)
+            student_audiences = get_course_audiences_per_student(course.get_id())
 
         def generate_paths(sub, path, remaining_sub_folders):
             if len(remaining_sub_folders) == 0:
