@@ -266,6 +266,10 @@
                 url: "/admin/{{course.get_id()}}/submissions",
                 data: "replay_submission=" + $(this).data("submissionid"),
                 success: function(data) {
+                    if (data.status === "error") {
+                        $("#alerts").append($("<div>").addClass("alert alert-danger").attr("role", "alert").text(data.text));
+                        return;
+                    }
                     row.find("#status").text("{{ _('Waiting') }} (0.0%)");
                     row.removeClass();
                     row.addClass("table-warning");

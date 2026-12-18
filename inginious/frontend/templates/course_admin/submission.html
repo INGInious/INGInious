@@ -40,6 +40,10 @@
 {% set course_tags = course.get_tags() %}
 {% set submission_tags = submission.tests %}
 
+{% if error %}
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+{% endif %}
+
 <h2>{{ _("Submission {}").format(str(submission.id)[0:10])}} - "{{ task.get_name(session.language) }}" - {{ user_realname }} ({{username}})</h2>
 <div class="alert alert-info text-center">
     {{ _("This page show what was shown to the student when (s)he made his/her submission.") }} <br/>

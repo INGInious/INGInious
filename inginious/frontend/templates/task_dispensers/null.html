@@ -1,0 +1,10 @@
+{# This file is part of INGInious. See the LICENSE and the COPYRIGHTS files for #}
+{# more information about the licensing of this file. #}
+
+<div class="alert alert-danger" role="alert">
+    {{ _("The task dispenser of this course could not be loaded. Please contact the course staff.") if error is none
+       else _("The task dispenser of this course could not be loaded. Fix the course configuration or switch to another task dispenser.") }}
+    {% if error is not none %}
+        <pre class="mt-2 mb-0 p-2 bg-light text-dark border">{{ error }}</pre>
+    {% endif %}
+</div>
