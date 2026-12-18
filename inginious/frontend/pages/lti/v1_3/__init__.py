@@ -7,7 +7,7 @@
 
 import secrets
 
-from flask import jsonify, redirect, session, url_for, current_app, render_template, request
+from flask import jsonify, session, url_for, current_app, render_template, request
 from werkzeug.exceptions import NotFound, Forbidden
 from pylti1p3.contrib.flask import FlaskOIDCLogin, FlaskMessageLaunch, FlaskRequest
 from pylti1p3.deep_link_resource import DeepLinkResource
@@ -34,23 +34,12 @@ class LTI13TaskPageStaticDownload(TaskPageStaticDownload):
 class LTI13JWKSPage(INGIniousPage):
     endpoint = 'lti13.jwkspage'
 
-    def GET(self, courseid, keyset_hash):
-        try:
-            lti_config = Course.get(courseid).lti_config() if courseid else {}
-        except CourseNotFoundException as ex:
-            raise NotFound(description=_(str(ex)))
-
-        global_config = current_app.config.get("LTI_CONFIG")
-
-        # Merge with global config
-        for iss, cfgs in global_config.items():
-            lti_config.setdefault(iss, [])
-            lti_config[iss] += cfgs
-
+    def GET(self, keyset_hash):
+        lti_config = current_app.config.get("LTI_CONFIG")
         for issuer in lti_config:
             for client_config in lti_config[issuer]:
                 if keyset_hash == lti_keyset_hash(issuer, client_config['client_id']):
-                    tool_conf = lti_tool(lti_config, {})
+                    tool_conf = lti_tool(lti_config)
                     return jsonify(tool_conf.get_jwks(iss=issuer, client_id=client_config['client_id']))
 
         raise NotFound(description=_("Keyset not found"))
@@ -61,13 +50,8 @@ class LTI13OIDCLoginPage(INGIniousPage):
     _oidc_params = ["iss", "login_hint", "target_link_uri", "lti_message_hint", "lti_deployment_id", "client_id"]
     _cookies_checked_param = "lti_cookies_checked"
 
-    def _handle_oidc_login_request(self, courseid):
+    def _handle_oidc_login_request(self):
         """ Initiates the LTI 1.3 OIDC login. """
-        try:
-            lti_config = Course.get(courseid).lti_config() if courseid else {}
-        except CourseNotFoundException as ex:
-            raise NotFound(description=_(str(ex)))
-
         flask_request = FlaskRequest()
         target_link_uri = flask_request.get_param('target_link_uri')
         if not target_link_uri:
@@ -79,31 +63,26 @@ class LTI13OIDCLoginPage(INGIniousPage):
             return render_template("lti/check_cookies.html", action=request.script_root + request.path,
                                    fields={**fields, self._cookies_checked_param: "1"})
 
-        tool_conf = lti_tool(lti_config, current_app.config.get("LTI_CONFIG"))
+        tool_conf = lti_tool(current_app.config.get("LTI_CONFIG"))
         oidc_login = FlaskOIDCLogin(flask_request, tool_conf, cookie_service=LTI13CookieService(flask_request))
         oidc_login.set_launch_data_storage(MongoLTI13LaunchDataStorage())
         oidc_login.set_launch_data_lifetime(current_app.config["PERMANENT_SESSION_LIFETIME"])
         return oidc_login.redirect(target_link_uri)
 
-    def GET(self, courseid):
-        return self._handle_oidc_login_request(courseid)
+    def GET(self):
+        return self._handle_oidc_login_request()
 
-    def POST(self, courseid):
-        return self._handle_oidc_login_request(courseid)
+    def POST(self):
+        return self._handle_oidc_login_request()
 
 
 class LTI13LaunchPage(INGIniousPage):
     endpoint = 'lti13.launchpage'
 
-    def _handle_message_launch(self, courseid, taskid):
+    def _handle_message_launch(self):
         """ Decrypt and process the LTI Launch message. """
-        try:
-            lti_config = Course.get(courseid).lti_config() if courseid else {}
-        except CourseNotFoundException:
-            raise NotFound(description=_("Course not found."))
-
         flask_request = FlaskRequest()
-        tool_conf = lti_tool(lti_config, current_app.config.get("LTI_CONFIG"))
+        tool_conf = lti_tool(current_app.config.get("LTI_CONFIG"))
         message_launch = FlaskMessageLaunch(flask_request, tool_conf, cookie_service=LTI13CookieService(flask_request))
         message_launch.set_launch_data_storage(MongoLTI13LaunchDataStorage())
         message_launch.set_launch_data_lifetime(current_app.config["PERMANENT_SESSION_LIFETIME"])
@@ -127,8 +106,8 @@ class LTI13LaunchPage(INGIniousPage):
         if message_launch.is_resource_launch():
             # Fetch courseid and taskid
             custom_data = launch_data["https://purl.imsglobal.org/spec/lti/claim/custom"]
-            courseid = courseid or custom_data.get('courseid', '')
-            taskid = taskid or custom_data.get('taskid', '')
+            courseid = custom_data.get('courseid', '')
+            taskid = custom_data.get('taskid', '')
 
             # Check course
             if not courseid:
@@ -145,6 +124,7 @@ class LTI13LaunchPage(INGIniousPage):
 
             redir_url = url_for("lti13.taskpage", launch_id=launch_id, courseid=courseid, taskid=taskid)
         elif message_launch.is_deep_link_launch():
+            courseid, taskid = "", ""
             redir_url = url_for("lti13.deeplinkpage", launch_id=launch_id)
 
         lti_data = LTIData(
@@ -165,11 +145,11 @@ class LTI13LaunchPage(INGIniousPage):
         launch = LaunchData.objects(launch_id=launch_id).modify(set__lti=lti_data, new=True)
         return login_or_bind(self.user_manager, launch)
 
-    def GET(self, courseid, taskid):
-        return self._handle_message_launch(courseid, taskid)
+    def GET(self):
+        return self._handle_message_launch()
 
-    def POST(self, courseid, taskid):
-        return self._handle_message_launch(courseid, taskid)
+    def POST(self):
+        return self._handle_message_launch()
 
     def _find_realname(self, launch_data):
         """ Returns the most appropriate name to identify the user """
@@ -204,15 +184,12 @@ class LTI13LoginPage(LTILoginPage):
 class LTI13DeepLinkPage(INGIniousAuthPage):
 
     def GET(self, launch_id):
-        if not (launch := LaunchData.objects(launch_id=launch_id, username=session.username, lti__version="1.3").first()):
+        if not LaunchData.objects(launch_id=launch_id, username=session.username, lti__version="1.3").first():
             raise Forbidden(description=_("No LTI data available."))
-
-        launch_courseid = launch.lti.task[0] # A course with this courseid *should* exist
-        all_courses = {launch_courseid: Course.get(launch_courseid)} if launch_courseid else Course.get_all()
 
         # Filter lti courses
         lti_courses = {
-            courseid: course for courseid, course in all_courses.items()
+            courseid: course for courseid, course in Course.get_all().items()
             if self.user_manager.has_admin_rights_on_course(course) and course.is_lti()
         }
 
@@ -229,8 +206,7 @@ class LTI13DeepLinkPage(INGIniousAuthPage):
         if not (launch := LaunchData.objects(launch_id=launch_id, username=session.username, lti__version="1.3").first()):
             raise Forbidden(description=_("No LTI data available."))
 
-        # If courseid is in launch URL, use it first
-        courseid = launch.lti.task[0] or request.form.get("courseid")
+        courseid = request.form.get("courseid")
         taskid = request.form.get("taskid")
 
         try:
@@ -252,14 +228,14 @@ class LTI13DeepLinkPage(INGIniousAuthPage):
             course.save()
 
         # Fetch launch message from database
-        tool_config = lti_tool(course.lti_config(), current_app.config.get("LTI_CONFIG"))
+        tool_config = lti_tool(current_app.config.get("LTI_CONFIG"))
         message_launch = FlaskMessageLaunch.from_cache(launch_id, request=None, tool_config=tool_config,
                                                        launch_data_storage=MongoLTI13LaunchDataStorage())
 
         # Generate deep link response
         deep_link = message_launch.get_deep_link()
         resource = DeepLinkResource()
-        resource.set_url(url_for("lti13.launchpage", _external=True, courseid=launch.lti.task[0])) \
+        resource.set_url(url_for("lti13.launchpage", _external=True)) \
             .set_custom_params({'courseid': courseid, "taskid": taskid, "secret": lti_secrets[platform_instance_id]}) \
             .set_title(task.get_name(session.language))
 

@@ -85,8 +85,8 @@ Using LTI v1.3
 
 .. NOTE::
 
-    External platforms may already have been set up by your INGInious administrator. This documentation
-    details how to add new platform.
+    LTI 1.3 platforms are configured globally by your INGInious administrator, in the INGInious main configuration
+    file. This documentation details how to add a new platform.
 
 `LTI v1.3 <https://www.imsglobal.org/spec/lti/v1p3>`__ is a interoperability protocol for LMS to integrate
 third-party software. It provides three services : the LTI launch allowing to launch an activity
@@ -130,25 +130,12 @@ In your course *Advanced settings*, make that the `lti_consumer` module is prese
 #. Set the *Tool Launch URL* to:
    ::
 
-     https://HOST:PORT/lti1.3/launch/course_id
-   Or, for a global configuration:
-   ::
-
      https://HOST:PORT/lti1.3/launch
-#. Set the *Registered Redirect URIs* to the single same value:
-   ::
-
-      ["https://HOST:PORT/lti1.3/launch/course_id", "https://HOST:PORT/lti1.3/deeplaunch/course_id"]
-
-    Or, for a global configuration:
+#. Set the *Registered Redirect URIs* to:
    ::
 
       ["https://HOST:PORT/lti1.3/launch", "https://HOST:PORT/lti1.3/deeplaunch"]
 #. Set the *Tool Initiate Login URL* to:
-   ::
-
-     https://HOST:PORT/lti1.3/oidc_login/course_id
-   Or, for a global configuration:
    ::
 
      https://HOST:PORT/lti1.3/oidc_login
@@ -156,20 +143,16 @@ In your course *Advanced settings*, make that the `lti_consumer` module is prese
 #. Choose the *Tool public key mode*.
 
    * If you choose *Public key (Default)*, copy/paste the whole key, including the header and footer.
-   * If you choose *Keyset URL*, copy/paste the URL mentioned in your INGInious course settings page below the LTI1.3
-     config field.
+   * If you choose *Keyset URL*, copy/paste the *JWKS keyset* URL mentioned for the client in the *LTI 1.3*
+     tab of your INGInious course settings page.
 
 #. Check *Enable Deep Linking* and set *Deep Linking Launch URL* to :
-   ::
-
-     https://HOST:PORT/lti1.3/deeplaunch/course_id
-   Or, for a global configuration:
    ::
 
      https://HOST:PORT/lti1.3/deeplaunch
 #. Optionally, activate or deactivate the *LTI Assignment and Grades Service* and then click on *Save*.
 
-The component then updates and gives you the configuration to import into your INGInious LTI settings.
+The component then updates and gives you the configuration to provide to your INGInious administrator.
 
 * Platform ID: ``https://courses.edx.org``
 * Client ID: ``<activity_client_id>``
@@ -195,25 +178,15 @@ Click on *Add tool* below.
 #. Set the *Tool name* to ``INGInious`` and the *Tool URL* to:
    ::
 
-    https://HOST:PORT/lti1.3/launch/course_id
-
-   Or, for a global configuration:
-   ::
-
      https://HOST:PORT/lti1.3/launch
 
 #. Set the *LTI version* to  ``LTI1.3``
 #. Choose the way you want to share the public key.
 
-   * If you choose *Keyset URL*, copy/paste the URL mentioned in your INGInious course settings page below the LTI1.3
-     config field.
+   * If you choose *Keyset URL*, copy/paste the *JWKS keyset* URL mentioned for the client in the *LTI 1.3*
+     tab of your INGInious course settings page.
    * If you choose *RSA key*, copy/paste the whole key, including the header and footer.
 #. Set the *Initial login URL* to:
-   ::
-
-    https://HOST:PORT/lti1.3/oidc_login/course_id
-
-   Or, for a global configuration:
    ::
 
      https://HOST:PORT/lti1.3/oidc_login
@@ -224,7 +197,7 @@ Click on *Add tool* below.
 
 The tool added will be listed in the activities that can be added to the course.
 
-In order to import the platform settings into our INGInious course, go to the *External tool* plugin
+In order to gather the platform settings for INGInious, go to the *External tool* plugin
 administration and click on *Manage tools*. You will see a list of tiles of configured tools.
 
 In the tile named ``INGInious``, click on *View configurationd details*. Moodle will then provide you the
@@ -243,36 +216,37 @@ and select a task to integrate. INGInious will automatically populates the LTI c
 Setting up INGInious
 --------------------
 
-Once you have gathered all the information provided by the RSA keys and the platform, update your *LTI 1.3* configuration
-in your INGInious course settings. This is defined using the JSON format:
+Once you have gathered all the information provided by the RSA keys and the platform, the LTI 1.3 configuration
+is added under the ``lti_config`` key of the INGInious main configuration file (see :ref:`ConfigReference`):
 
 ::
 
-    {
-      "<platform_id>: [
-        {
-          "auth_audience": null,
-          "auth_login_url": "<plaform_auth_or_login_url>",
-          "auth_token_url": "<platform_access_token_url>",
-          "client_id": "<activity_client_id>",
-          "default": true,
-          "deployment_ids": [
-            "<activity_deployment_id>"
-          ],
-          "key_set": null,
-          "key_set_url": "<platform_keyset_url>",
-          "private_key": "-----BEGIN RSA PRIVATE KEY-----\n<private_key_content>\n-----END RSA PRIVATE KEY-----",
-          "public_key": "-----BEGIN PUBLIC KEY-----\n<public_key_content>\n-----END PUBLIC KEY-----"
-        }
-      ]
-    }
+    lti_config:
+      "<platform_id>":
+        - auth_audience: null
+          auth_login_url: "<plaform_auth_or_login_url>"
+          auth_token_url: "<platform_access_token_url>"
+          client_id: "<activity_client_id>"
+          default: true
+          deployment_ids:
+            - "<activity_deployment_id>"
+          key_set: null
+          key_set_url: "<platform_keyset_url>"
+          private_key: |
+            -----BEGIN RSA PRIVATE KEY-----
+            <private_key_content>
+            -----END RSA PRIVATE KEY-----
+          public_key: |
+            -----BEGIN PUBLIC KEY-----
+            <public_key_content>
+            -----END PUBLIC KEY-----
 
 Each platform, identified by ``platform_id``, is composed of a list of *LTI client IDs* that can support multiple
 *LTI deployment IDs*. In the case the platform generates a new *LTI client ID* per activity, this configuration will
 have to be duplicated for each one.
 
-For a global configuration, put the above configuration dictionary in YAML format in your INGInious main configuration
-file. See :ref:`ConfigReference` for details.
+Once configured, the clients are listed in the *LTI 1.3* tab of the course settings page, where deployment secrets
+can be generated.
 
 Setting up other LMS
 --------------------
